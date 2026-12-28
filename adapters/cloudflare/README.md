@@ -1,6 +1,6 @@
 # @licenchain/cloudflare
 
-Cloudflare Workers and Pages Functions adapter for `@licenchain/sdk`. Version `1.0.0`.
+Cloudflare Workers and Pages Functions adapter for `@licenchain/sdk`. Version `1.0.1`.
 
 ```ts
 import { licenceIssuedWebhook, licencePagesMiddleware, withLicence } from '@licenchain/cloudflare';

@@ -4,7 +4,7 @@ Server-side SDKs and thin access adapters for the LicenChain Seller API: licence
 creation and **Request Status**, and signed **`licence.issued` webhook** verification with correlated acknowledgements.
 See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration guides and API reference.
 
-**Version 1.0.0.** TypeScript and Python SDKs share the same public API contract. See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration instructions.
+**Version 1.0.1.** TypeScript and Python SDKs share the same public API contract. See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration instructions.
 
 ## Layout
 

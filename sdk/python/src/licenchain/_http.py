@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import TypeVar, Union
 from urllib.parse import urlsplit
 
-SDK_VERSION = "1.0.0"
+SDK_VERSION = "1.0.1"
 _API_KEY = re.compile(r"[\x21-\x7E]{16,512}")
 _LOOPBACK_NAMES = {"localhost"}
 

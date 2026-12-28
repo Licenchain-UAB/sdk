@@ -1,7 +1,7 @@
 {
   "name": "@licenchain/sdk",
-  "version": "1.0.0",
-  "description": "Server-side LicenChain client: licence Verify, licensing requests, Request Status and signed licence.issued webhooks. Portable (Node.js, Cloudflare Workers, AWS Lambda).",
+  "version": "1.0.1",
+  "description": "Server-side LicenChain SDK for licensing requests, request status, license verification, and signed webhooks.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
