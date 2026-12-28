@@ -360,9 +360,18 @@ jobs:
           (cd artifact && sha256sum -c SHA256SUMS)
           node scripts/portal-receipt.mjs > "$RUNNER_TEMP/receipt.json"
           cat "$RUNNER_TEMP/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Mint a short-lived dispatch token for one repository
+        id: dispatch
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          app-id: ${{ vars.DOCS_DISPATCH_APP_ID }}
+          private-key: ${{ secrets.DOCS_DISPATCH_APP_PRIVATE_KEY }}
+          owner: Licenchain-UAB
+          repositories: licenchain-website
+          permission-actions: write
       - name: Dispatch only the verified stable receipt
         env:
-          GH_TOKEN: ${{ secrets.PORTAL_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ steps.dispatch.outputs.token }}
         run: |
           jq -Rs '{ref:"main",inputs:{receipt:.}}' "$RUNNER_TEMP/receipt.json" |
             gh api repos/Licenchain-UAB/licenchain-website/actions/workflows/sdk-receipt.yml/dispatches --input -
