@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node scripts/check-contract.mjs
-      - run: node --test scripts/check-contract.test.mjs scripts/registry-existing.test.mjs
+      - run: node --test scripts/contract-event.test.mjs scripts/check-contract.test.mjs scripts/registry-existing.test.mjs
       - run: node scripts/scan-secrets.mjs
 
   typescript:

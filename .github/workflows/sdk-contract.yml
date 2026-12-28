@@ -1,0 +1,57 @@
+name: Review deployed Seller contract
+on:
+  workflow_dispatch:
+    inputs:
+      payload: { required: true, type: string }
+      build_id: { required: true, type: string }
+      contract_sha256: { required: true, type: string }
+permissions: {}
+concurrency:
+  group: sdk-contract-review
+  cancel-in-progress: false
+jobs:
+  review:
+    environment: sdk-contract-review
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    timeout-minutes: 10
+    steps:
+      - name: Require trusted Portal and current main
+        if: github.ref != 'refs/heads/main' || github.repository != 'Licenchain-UAB/sdk' || vars.PORTAL_ACTOR == '' || github.actor != vars.PORTAL_ACTOR
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: 24 }
+      - run: node scripts/contract-event.mjs
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+          CONTRACT_SHA: ${{ inputs.contract_sha256 }}
+          CONTRACT_EVENT: ${{ inputs.payload }}
+      - name: Open one review per semantic hash using scoped App credentials
+        env:
+          GH_TOKEN: ${{ secrets.SDK_REVIEW_TOKEN }}
+          HASH: ${{ inputs.contract_sha256 }}
+          BUILD: ${{ inputs.build_id }}
+        run: |
+          test -f "$RUNNER_TEMP/impact.md" || exit 0
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
+          test "$(curl -fsS https://platform.licenchain.io/api/version | jq -r .buildId)" = "$BUILD"
+          branch="contract/$HASH"
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$branch" --body-file "$RUNNER_TEMP/impact.md"
+            exit 0
+          fi
+          git config user.name 'SDK contract automation'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add -u contract sdk tests/vectors
+          git commit -m "Review deployed Seller contract $HASH"
+          export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/contract.gitconfig"
+          gh auth setup-git
+          if ! git ls-remote --exit-code origin "refs/heads/$branch"; then
+            git push origin "HEAD:refs/heads/$branch"
+          else
+            git fetch origin "$branch"
+            git diff --exit-code HEAD FETCH_HEAD
+          fi
+          gh pr create --base main --head "$branch" --title "Review Seller API $HASH" --body-file "$RUNNER_TEMP/impact.md"
