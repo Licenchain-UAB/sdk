@@ -38,8 +38,9 @@ jobs:
           test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
           test "$(curl -fsS https://platform.licenchain.io/api/version | jq -r .buildId)" = "$BUILD"
           branch="contract/$HASH"
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
-            gh pr edit "$branch" --body-file "$RUNNER_TEMP/impact.md"
+          pr=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[].url')
+          if [ -n "$pr" ]; then
+            echo "Existing review $pr for $HASH / $BUILD" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           git config user.name 'SDK contract automation'
@@ -54,4 +55,5 @@ jobs:
             git fetch origin "$branch"
             git diff --exit-code HEAD FETCH_HEAD
           fi
-          gh pr create --base main --head "$branch" --title "Review Seller API $HASH" --body-file "$RUNNER_TEMP/impact.md"
+          pr=$(gh pr create --base main --head "$branch" --title "Review Seller API $HASH" --body-file "$RUNNER_TEMP/impact.md")
+          echo "Created review $pr for $HASH / $BUILD" >> "$GITHUB_STEP_SUMMARY"

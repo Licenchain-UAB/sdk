@@ -36,3 +36,31 @@ test('all eight packages or no receipt',async()=>{
   delete m.packages[names[0]];
   await assert.rejects(verify(m,async()=>sha256));
 });
+
+test('redelivery executes actual workflow PR guard once',async()=>{
+  const {spawnSync}=await import('node:child_process');
+  const {mkdtempSync,writeFileSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const dir=mkdtempSync(tmpdir()+'/sdk-review-');
+  const script=read('.github/workflows/sdk-contract.yml','utf8').split('run: |\n').at(-1);
+  writeFileSync(dir+'/impact.md','synthetic');
+  const mock=`
+    git() { if [ "$1" = ls-remote ]; then return 2; fi; return 0; }
+    curl() { echo '{"buildId":"build"}'; }
+    gh() {
+      case "$1 $2" in
+        "api "*) echo main ;;
+        "pr list") if test -f opened; then cat opened; fi ;;
+        "pr create") echo review | tee -a opened ;;
+        "auth setup-git") return 0 ;;
+        *) return 42 ;;
+      esac
+    }
+  `;
+  for(let i=0;i<2;i++){
+    const p=spawnSync('bash',['-eo','pipefail','-c',mock+script],{cwd:dir,encoding:'utf8',
+      env:{PATH:process.env.PATH,RUNNER_TEMP:dir,GITHUB_SHA:'main',BUILD:'build',HASH:'a'.repeat(64),GITHUB_STEP_SUMMARY:dir+'/summary'}});
+    assert.equal(p.status,0,p.stderr);
+  }
+  assert.equal(read(dir+'/opened','utf8'),'review\n');
+});
