@@ -88,7 +88,20 @@ for (const environment of ['production', 'sandbox']) {
   assert(evidence[environment+'Build'] === expected.buildId &&
     evidence[environment+'SourceContractSha256'] === expected.sourceContractSha256, 'release evidence must match exact build and private source hash');
   // The initial release is pinned to source-verified compatibility; the Sandbox deployment may advance independently.
-  if (!initialOwnerRelease || environment === 'production') await assertServingEvidence(expected);
+  if (metadataOwnerPatch && environment === 'sandbox') {
+    // Sandbox Lambda reports the runtime boot timestamp, which can advance independently of the immutable build.
+    // Re-anchor only this metadata patch's probe window to the freshly observed timestamp, never accept a new build.
+    const response = await fetch('https://sandbox.licenchain.io/api/version', {
+      redirect: 'error', signal: AbortSignal.timeout(20000), headers: {accept: 'application/json', 'cache-control': 'no-cache'},
+    });
+    assert(response.status === 200, 'Sandbox version unavailable');
+    const live = await response.json();
+    assert(live.environment === expected.environment && live.buildId === expected.buildId && live.version === expected.version &&
+      typeof live.timestamp === 'string' && Number.isFinite(Date.parse(live.timestamp)) &&
+      Date.parse(live.timestamp) >= Date.parse(expected.servedTimestamp) && Date.parse(live.timestamp) <= Date.now(),
+      'Sandbox build or timestamp invalid; re-validate before release');
+    await assertServingEvidence({...expected, servedTimestamp: live.timestamp});
+  } else if (!initialOwnerRelease || environment === 'production') await assertServingEvidence(expected);
 }
 if (initialOwnerRelease) {
   console.log('Initial stable release approved against verified pinned contract; customer integration acceptance tracked separately.');
