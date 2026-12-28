@@ -42,31 +42,59 @@ test('redelivery executes actual workflow PR guard once',async()=>{
   const {mkdtempSync,writeFileSync}=await import('node:fs');
   const {tmpdir}=await import('node:os');
   const dir=mkdtempSync(tmpdir()+'/sdk-review-');
-  const script=read('.github/workflows/sdk-contract.yml','utf8').split('run: |\n').at(-1).replace(/^          /gm,'');
+  const workflow=read('.github/workflows/sdk-contract.yml','utf8');
+  const [review,dispatch]=workflow.split('\n  dispatch-ci:').map(part=>part.split('run: |\n').at(-1).replace(/^          /gm,''));
+  assert(!workflow.includes('SDK_REVIEW_TOKEN'));
+  const ci=read('.github/workflows/ci.yml','utf8');
+  for(const job of ['contract','typescript','python','release-check']) {
+    const section=ci.split('\n  '+job+':')[1].split('actions/checkout')[0];
+    assert.match(section,/inputs.expected_head != github.sha/);
+  }
   writeFileSync(dir+'/impact.md','synthetic');
   const {mkdirSync,copyFileSync}=await import('node:fs');
   for(const d of ['scripts','contract']) mkdirSync(dir+'/'+d);
-  for(const f of ['scripts/check-contract.mjs','scripts/contract-event.mjs','contract/PROVENANCE.json']) copyFileSync(f,dir+'/'+f);
+  for(const f of ['scripts/check-contract.mjs','scripts/contract-event.mjs','contract/PROVENANCE.json','contract/openapi.json']) copyFileSync(f,dir+'/'+f);
   const mock=`
-    git() { if [ "$1" = ls-remote ]; then return 2; fi; return 0; }
     curl() { echo '{"buildId":"build"}'; }
     gh() {
       case "$1 $2" in
-        "api "*contents*) echo "$BLOB" ;;
+        "api "*git/ref*) git rev-parse "refs/heads/contract/$HASH" ;;
         "api "*) echo main ;;
         "pr list") if test -f opened; then cat opened; fi ;;
         "pr create") echo review | tee -a opened ;;
         "auth setup-git") return 0 ;;
+        "workflow run") echo "$*" >> dispatched ;;
         *) return 42 ;;
       esac
     }
   `;
-  for(let i=0;i<2;i++){
-    const p=spawnSync('bash',['-eo','pipefail','-c',mock+script],{cwd:dir,encoding:'utf8',
-      env:{BLOB:JSON.stringify({content:read('contract/PROVENANCE.json').toString('base64')}),PATH:process.env.PATH,RUNNER_TEMP:dir,GITHUB_SHA:'main',BUILD:'build',HASH:'a'.repeat(64),GITHUB_STEP_SUMMARY:dir+'/summary'}});
-    assert.equal(p.status,0,p.stderr);
+  const run=(script,extra={})=>spawnSync('bash',['-eo','pipefail','-c',mock+script],{cwd:dir,encoding:'utf8',
+    env:{PATH:process.env.PATH,HOME:dir,RUNNER_TEMP:dir,GITHUB_SHA:'main',BUILD:'build',HASH:hash(spec),GITHUB_STEP_SUMMARY:dir+'/summary',GITHUB_OUTPUT:dir+'/output',GITHUB_REPOSITORY:'org/sdk',...extra}});
+  function pass(script,extra){
+    const result=run(script,extra);
+    assert.equal(result.status,0,result.stderr);
+    return result.stdout.trim();
   }
+  pass('git init -q -b main; git remote add origin .; git add contract scripts; git -c user.name=test -c user.email=test@example.org commit -qm base; mkdir -p sdk tests/vectors; touch sdk/a tests/vectors/a; git add sdk tests/vectors; git -c user.name=test -c user.email=test@example.org commit -qm paths; echo >>contract/PROVENANCE.json');
+  pass(review);
+  pass(review);
   assert.equal(read(dir+'/opened','utf8'),'review\n');
+  const HEAD_SHA=pass('git rev-parse "contract/$HASH"');
+  pass(dispatch,{HEAD_SHA});
+  assert.match(read(dir+'/dispatched','utf8'),new RegExp('expected_head='+HEAD_SHA));
+  assert.notEqual(run(dispatch,{HEAD_SHA:'0'.repeat(40)}).status,0);
+  // Give the branch a manual edit. Refresh only evidence, retaining the edit.
+  pass('git switch -q "contract/$HASH"; echo manual > manual; git add manual; git commit -qm manual; git switch -q main');
+  const candidate=JSON.parse(read(dir+'/contract/PROVENANCE.json'));
+  candidate.builds[0].buildId='c'.repeat(40);
+  writeFileSync(dir+'/contract/PROVENANCE.json',JSON.stringify(candidate));
+  pass(review);
+  assert.equal(pass('git show "contract/$HASH:manual"'),'manual');
+  assert.equal(JSON.parse(pass('git show "contract/$HASH:contract/PROVENANCE.json"')).builds[0].buildId,'c'.repeat(40));
+  pass('git restore contract; git switch -q "contract/$HASH"; echo "{}" >contract/openapi.json; git commit -qam drift; git switch -q main');
+  const drift=run(review);
+  assert.notEqual(drift.status,0);
+  assert.match(drift.stderr,/branch contract differs/);
 });
 
 test('same contract, new serving build updates only evidence; matching Sandbox is re-probed',async()=>{
@@ -77,10 +105,11 @@ test('same contract, new serving build updates only evidence; matching Sandbox i
   const next=await anchored(pin,p,sandbox,async()=>{checks++});
   assert.equal(checks,1);
   assert.equal(next.builds.length,2);
-  const changed=repin({...pin,manual:'retain'},next);
+  const changed=repin({...pin,manual:'retain'},next,spec);
+  assert.throws(()=>repin(pin,next,{...spec,paths:{}}),/branch contract differs/);
   assert.equal(changed.manual,'retain');
   assert.equal(changed.builds[0].buildId,p.buildId);
-  assert.equal(repin(changed,next),null);
+  assert.equal(repin(changed,next,spec),null);
   assert.equal((await anchored(pin,p,sandbox,async()=>{throw Error('stale')})).builds.length,1);
   assert.equal((await anchored(pin,p,{...sandbox,publicContractSha256:'0'.repeat(64)},async()=>{})).builds.length,1);
 });

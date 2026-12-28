@@ -92,7 +92,8 @@ export async function anchored(pin,p,sandbox,verify) {
   }
   return {...pin,builds};
 }
-export function repin(current,candidate) {
+export function repin(current,candidate,branchContract) {
+  assert.equal(hash(branchContract),candidate.pin.publicContractSha256,'branch contract differs from verified candidate');
   assert.deepEqual(current.pin,candidate.pin);
   const ids=x=>x.builds.map(b=>[b.environment,b.buildId,b.sourceContractSha256,b.version,b.servedTimestamp,b.probes]);
   if (canonicalJson(ids(current))===canonicalJson(ids(candidate))) return null;
