@@ -22,8 +22,13 @@ on:
         type: choice
         options: [stable, rc]
         default: stable
+      registries:
+        description: Registries to publish (RC may select one; stable must select both)
+        type: choice
+        options: [both, npm, pypi]
+        default: both
       publish:
-        description: Publish to npm and PyPI after release approval (default is artifact rehearsal)
+        description: Publish selected registries after release approval (default is artifact rehearsal)
         type: boolean
         default: false
 
@@ -54,6 +59,7 @@ jobs:
           github.event_name == 'workflow_dispatch' && inputs.publish == true &&
           !(github.ref == 'refs/heads/main' && inputs.expected_commit == github.sha &&
             inputs.expected_commit == vars.SDK_APPROVED_COMMIT && vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') &&
+            (inputs.channel == 'rc' || inputs.registries == 'both') &&
             github.repository == vars.SDK_PUBLIC_REPOSITORY && github.repository_owner == 'Licenchain-UAB' &&
             github.event.repository.private == false)
         run: exit 1
@@ -111,6 +117,7 @@ jobs:
     # Job condition is evaluated by Actions before any checkout or OIDC-enabled runner starts.
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true &&
+      inputs.registries != 'pypi' && (inputs.channel == 'rc' || inputs.registries == 'both') &&
       inputs.expected_commit == github.sha && inputs.expected_commit == vars.SDK_APPROVED_COMMIT &&
       vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
       github.repository_owner == 'Licenchain-UAB' && github.event.repository.private == false
@@ -154,6 +161,7 @@ jobs:
     # Job condition is evaluated by Actions before any checkout or OIDC-enabled runner starts.
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true &&
+      inputs.registries != 'npm' && (inputs.channel == 'rc' || inputs.registries == 'both') &&
       inputs.expected_commit == github.sha && inputs.expected_commit == vars.SDK_APPROVED_COMMIT &&
       vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
       github.repository_owner == 'Licenchain-UAB' && github.event.repository.private == false
@@ -176,35 +184,92 @@ jobs:
           path: artifact
       - run: cd artifact && sha256sum -c SHA256SUMS
       - id: select
+        env:
+          PACKAGE_NAME: licenchain-sdk
         run: |
           PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
-          mkdir core adapters
-          for name in licenchain-sdk licenchain-aws-lambda licenchain-mcp; do
-            file="artifact/python/$(echo "$name" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
-            result=$(node scripts/registry-existing.mjs pypi "$name" "$PY_RELEASE_VERSION" "$file")
-            if [ "$result" = same ]; then continue; fi
-            test "$result" = missing
-            if [ "$name" = licenchain-sdk ]; then cp "$file" core/; else cp "$file" adapters/; fi
-          done
-          echo "core=$(find core -name '*.whl' -print -quit | grep -q . && echo yes || echo no)" >> "$GITHUB_OUTPUT"
-          echo "adapters=$(find adapters -name '*.whl' -print -quit | grep -q . && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+          mkdir publish
+          file="artifact/python/$(echo "$PACKAGE_NAME" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
+          result=$(node scripts/registry-existing.mjs pypi "$PACKAGE_NAME" "$PY_RELEASE_VERSION" "$file")
+          if [ "$result" = same ]; then echo "upload=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          test "$result" = missing
+          cp "$file" publish/
+          echo "upload=yes" >> "$GITHUB_OUTPUT"
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
-        if: steps.select.outputs.core == 'yes'
-        with: {packages-dir: core/}
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
-        if: steps.select.outputs.adapters == 'yes'
-        with: {packages-dir: adapters/}
+        if: steps.select.outputs.upload == 'yes'
+        with: {packages-dir: publish/}
       - name: Verify published wheel bytes
+        env:
+          PACKAGE_NAME: licenchain-sdk
         run: |
           PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
-          for name in licenchain-sdk licenchain-aws-lambda licenchain-mcp; do
-            file="artifact/python/$(echo "$name" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
-            test "$(node scripts/registry-existing.mjs pypi "$name" "$PY_RELEASE_VERSION" "$file")" = same
-          done
+          file="artifact/python/$(echo "$PACKAGE_NAME" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
+          test "$(node scripts/registry-existing.mjs pypi "$PACKAGE_NAME" "$PY_RELEASE_VERSION" "$file")" = same
+
+  publish-pypi-adapters:
+    needs: [prepare, publish-pypi]
+    # Job condition is evaluated by Actions before any checkout or OIDC-enabled runner starts.
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true &&
+      inputs.registries != 'npm' && (inputs.channel == 'rc' || inputs.registries == 'both') &&
+      inputs.expected_commit == github.sha && inputs.expected_commit == vars.SDK_APPROVED_COMMIT &&
+      vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
+      github.repository_owner == 'Licenchain-UAB' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: licenchain-aws-lambda
+            environment: sdk-pypi-aws-lambda-release
+          - package: licenchain-mcp
+            environment: sdk-pypi-mcp-release
+    environment: ${{ matrix.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 24}
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sdk-artifacts-${{ env.EXPECTED_SHA }}
+          path: artifact
+      - run: cd artifact && sha256sum -c SHA256SUMS
+      - id: select
+        env:
+          PACKAGE_NAME: ${{ matrix.package }}
+        run: |
+          PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
+          mkdir publish
+          file="artifact/python/$(echo "$PACKAGE_NAME" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
+          result=$(node scripts/registry-existing.mjs pypi "$PACKAGE_NAME" "$PY_RELEASE_VERSION" "$file")
+          if [ "$result" = same ]; then echo "upload=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          test "$result" = missing
+          cp "$file" publish/
+          echo "upload=yes" >> "$GITHUB_OUTPUT"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        if: steps.select.outputs.upload == 'yes'
+        with: {packages-dir: publish/}
+      - name: Verify published wheel bytes
+        env:
+          PACKAGE_NAME: ${{ matrix.package }}
+        run: |
+          PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
+          file="artifact/python/$(echo "$PACKAGE_NAME" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
+          test "$(node scripts/registry-existing.mjs pypi "$PACKAGE_NAME" "$PY_RELEASE_VERSION" "$file")" = same
 
   registry-smoke:
-    needs: [publish-npm, publish-pypi]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    needs: [publish-npm, publish-pypi, publish-pypi-adapters]
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' && inputs.publish == true &&
+      (inputs.registries != 'pypi' && needs.publish-npm.result == 'success' || inputs.registries == 'pypi') &&
+      (inputs.registries != 'npm' && needs.publish-pypi.result == 'success' && needs.publish-pypi-adapters.result == 'success' || inputs.registries == 'npm')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -212,6 +277,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: {python-version: '3.12'}
       - name: Install and import published npm packages
+        if: inputs.registries != 'pypi'
         run: |
           cd "$RUNNER_TEMP"
           mkdir npm-public-smoke && cd npm-public-smoke
@@ -225,6 +291,7 @@ jobs:
             done
           fi
       - name: Install and import published Python wheels
+        if: inputs.registries != 'npm'
         run: |
           PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
           python -m venv "$RUNNER_TEMP/python-public-smoke"
