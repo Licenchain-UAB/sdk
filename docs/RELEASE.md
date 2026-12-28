@@ -14,6 +14,6 @@ Before announcing a release, review the actual npm/PyPI descriptions, root GitHu
 
 ## Docs Dispatch credentials
 
-Use only the existing main-only `sdk-contract-review` environment for the Docs Dispatch App in this repository. Set the variable `DOCS_DISPATCH_APP_ID` to `6428509` and store its PEM as the environment secret `DOCS_DISPATCH_APP_PRIVATE_KEY`. Rotate the key here and in the website's main-only `developer-sdk-dispatch` environment. Keep the key out of logs and repository files.
+Use only the existing main-only `sdk-contract-review` environment for the Docs Dispatch App in this repository. Set the variable `DOCS_DISPATCH_APP_ID` to `6428509` and store its PEM as the environment secret `DOCS_DISPATCH_APP_PRIVATE_KEY`. For initial setup, upload the existing PEM only to `sdk` → `sdk-contract-review` and `licenchain-website` → `developer-sdk-dispatch`. `Licenchain-dev` → `production` is already configured. No rotation is needed now. For future rotations, update the secret in all three environments before retiring the previous key. Keep the key out of logs and repository files.
 
 Contract review requests a short-lived token for `sdk` with Contents and Pull requests write. After a verified stable release, the portal receipt job requests a separate token for `licenchain-website` with Actions write only. Keep the registry publishing environments and approval gates unchanged. After rotation, check the next authorized workflow runs for successful token creation and receipt verification.
