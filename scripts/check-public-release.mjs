@@ -11,14 +11,21 @@ const git = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(
 assert(env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_REF === 'refs/heads/main', 'publish requires manual dispatch on main');
 assert(sha?.length === 40 && /^[a-f0-9]{40}$/.test(sha) && sha === git && sha === env.GITHUB_SHA && sha === env.SDK_APPROVED_COMMIT, 'exact approved commit required');
 assert(env.SDK_PUBLISH_ENABLED === 'true' && repo === env.SDK_PUBLIC_REPOSITORY && /^Licenchain-UAB\/[A-Za-z0-9._-]+$/i.test(repo ?? ''), 'public repository and owner release configuration required');
-const retrieve = async url => {
-  const res = await fetch(url, {redirect:'error', signal: AbortSignal.timeout(20000), headers: {'User-Agent':'licenchain-sdk-release'}});
-  assert(res.ok, `release probe failed: ${res.status}`);
+// Use the short-lived workflow read token only against GitHub's fixed API origin.
+// Anonymous hosted-runner request limits may return 403 before publication.
+const token = env.GH_RELEASE_READ_TOKEN;
+assert(token, 'GitHub workflow read token required for release probes');
+const retrieve = async path => {
+  const res = await fetch('https://api.github.com'+path, {
+    redirect:'error', signal: AbortSignal.timeout(20000),
+    headers: {'User-Agent':'licenchain-sdk-release', 'Authorization':'Bearer '+token, 'Accept':'application/vnd.github+json'},
+  });
+  assert(res.ok, `GitHub release probe failed: ${res.status} (rate remaining: ${res.headers.get('x-ratelimit-remaining') ?? 'unknown'})`);
   return res.json();
 };
-const repository = await retrieve(`https://api.github.com/repos/${repo}`);
+const repository = await retrieve(`/repos/${repo}`);
 assert(repository.private === false && repository.visibility === 'public' && repository.full_name === repo, 'actual repository must be public');
-const head = await retrieve(`https://api.github.com/repos/${repo}/commits/main`);
+const head = await retrieve(`/repos/${repo}/commits/main`);
 assert(head.sha === sha, 'main advanced after release approval; stop');
 const channel = env.SDK_RELEASE_CHANNEL || "stable";
 assert(channel === "stable" || channel === "rc", "explicit supported release channel required");

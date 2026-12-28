@@ -1,5 +1,6 @@
 // Check immutable versions; only exact bytes may be skipped. Use fresh registry requests
 // because a cached pre-publication 404 can persist after a successful upload.
+// PyPI's official Simple JSON Index is the same distribution listing used by installers.
 import { readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
@@ -13,25 +14,33 @@ export async function checkImmutableRegistry(
   if (!['npm','pypi'].includes(kind) || !name || !version || !path) throw new Error('registry-check arguments');
   const endpoint = kind === 'npm'
     ? `https://registry.npmjs.org/${encodeURIComponent(name)}/${encodeURIComponent(version)}`
-    : `https://pypi.org/pypi/${encodeURIComponent(name)}/${encodeURIComponent(version)}/json`;
-  const attempts = wait ? 8 : 1;
+    : `https://pypi.org/simple/${encodeURIComponent(name)}/`;
+  const attempts = wait ? 12 : 1;
   for (let attempt = 0; attempt < attempts; attempt++) {
     const url = new URL(endpoint);
     url.searchParams.set('licenchain_verify', nonce());
     const res = await request(url, {
       redirect: 'error', signal: AbortSignal.timeout(20000), cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache', ...(kind === 'pypi' ? {Accept:'application/vnd.pypi.simple.v1+json'} : {}) },
     });
-    if (res.status === 404) {
-      if (attempt + 1 < attempts) { await pause(5000); continue; }
+    let remote;
+    if (res.status !== 404) {
+      if (!res.ok) throw new Error('registry check HTTP '+res.status);
+      remote = await res.json();
+      if (kind === 'pypi' && (!Array.isArray(remote.files) || !Array.isArray(remote.versions))) {
+        throw new Error('PyPI Simple JSON index missing files or versions');
+      }
+    }
+    const exactFile = kind === 'pypi' && remote?.files.find(f=>f.filename === basename(path));
+    const missing = res.status === 404 || (kind === 'pypi' && !exactFile && !remote.versions.includes(version));
+    if (missing) {
+      if (attempt + 1 < attempts) { await pause(10000); continue; }
       return 'missing';
     }
-    if (!res.ok) throw new Error('registry check HTTP '+res.status);
-    const remote = await res.json();
     const bytes = read(path);
     const same = kind === 'npm'
       ? remote.dist?.integrity === 'sha512-'+createHash('sha512').update(bytes).digest('base64')
-      : remote.urls?.some(u=>u.filename === basename(path) && u.digests?.sha256 === createHash('sha256').update(bytes).digest('hex'));
+      : remote.versions.includes(version) && exactFile?.yanked === false && exactFile?.hashes?.sha256 === createHash('sha256').update(bytes).digest('hex');
     if (!same) throw new Error('existing immutable release differs; never overwrite');
     return 'same';
   }
