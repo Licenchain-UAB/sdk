@@ -1,5 +1,9 @@
 # Changelog — licenchain-aws-lambda (Python)
 
+## 1.0.0
+
+- First official stable release. Public API and behavior unchanged from the release candidate; package versions and dependency pins aligned.
+
 ## 0.1.0rc1 (release candidate)
 
 - `protect`: decorator for API Gateway v2 / Function URL handlers; runs only for an `allowed` licence and your

@@ -38,7 +38,7 @@ export interface ResolvedConfig {
   now: () => Date;
 }
 
-export const SDK_VERSION = '0.1.0-rc.1';
+export const SDK_VERSION = '1.0.0';
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function bounded(value: number | undefined, fallback: number, min: number, max: number, name: string): number {

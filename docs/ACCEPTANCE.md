@@ -1,6 +1,6 @@
-# Release candidate acceptance
+# SDK 1.0.0 integration acceptance
 
-This release candidate targets the public format-2 LicenChain Seller API contract pinned in `contract/openapi.json`.
+The SDK targets the public format-2 LicenChain Seller API contract pinned in `contract/openapi.json`.
 
 | Evidence | Status |
 | --- | --- |
@@ -8,7 +8,7 @@ This release candidate targets the public format-2 LicenChain Seller API contrac
 | Cloudflare, Node.js, AWS Lambda and MCP adapters | Local runtime/protocol tests; synthetic API responses |
 | Production and Sandbox inbound API routes | Public contract and credential-free authentication responses checked |
 | Licensing request creation and status | Verified against the Sandbox API in a reference integration |
-| End-to-end issuance, signed webhook, acknowledgement, and commercial access verification | Not yet fully verified in a live integration |
-| Stable release | Pending complete integration acceptance |
+| SDK package release pipeline | Python prerelease published, hashes and clean installation/import verified |
+| End-to-end issuance, signed webhook, acknowledgement, and commercial access verification | Integration acceptance continues separately |
 
-The SDKs do not replace seller authentication or access-control decisions. A release candidate is intended for integration testing; it is not evidence that a customer deployment has passed end-to-end acceptance.
+The SDKs do not replace seller authentication or access-control decisions. The first official stable release is owner-approved; integration acceptance remains a distinct customer deployment activity.

@@ -23,7 +23,7 @@ on:
         options: [stable, rc]
         default: stable
       registries:
-        description: Registries to publish (RC may select one; stable must select both)
+        description: Registries to publish (first stable release may publish separately with owner approval)
         type: choice
         options: [both, npm, pypi]
         default: both
@@ -44,6 +44,7 @@ env:
   RELEASE_VERSION: ${{ inputs.version }}
   SDK_RELEASE_CHANNEL: ${{ inputs.channel || 'stable' }}
   SDK_RC_APPROVED: ${{ vars.SDK_RC_APPROVED }}
+  SDK_STABLE_APPROVED_VERSION: ${{ vars.SDK_STABLE_APPROVED_VERSION }}
   SDK_PUBLIC_REPOSITORY: ${{ vars.SDK_PUBLIC_REPOSITORY }}
   SDK_APPROVED_COMMIT: ${{ vars.SDK_APPROVED_COMMIT }}
   SDK_PUBLISH_ENABLED: ${{ vars.SDK_PUBLISH_ENABLED }}
@@ -59,7 +60,7 @@ jobs:
           github.event_name == 'workflow_dispatch' && inputs.publish == true &&
           !(github.ref == 'refs/heads/main' && inputs.expected_commit == github.sha &&
             inputs.expected_commit == vars.SDK_APPROVED_COMMIT && vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') &&
-            (inputs.channel == 'rc' || inputs.registries == 'both') &&
+            (inputs.channel == 'rc' || inputs.registries == 'both' || (inputs.channel == 'stable' && inputs.version == '1.0.0' && vars.SDK_STABLE_APPROVED_VERSION == inputs.version)) &&
             github.repository == vars.SDK_PUBLIC_REPOSITORY && github.repository_owner == 'Licenchain-UAB' &&
             github.event.repository.private == false)
         run: exit 1
@@ -119,7 +120,7 @@ jobs:
     # Job condition is evaluated by Actions before any checkout or OIDC-enabled runner starts.
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true &&
-      inputs.registries != 'pypi' && (inputs.channel == 'rc' || inputs.registries == 'both') &&
+      inputs.registries != 'pypi' && (inputs.channel == 'rc' || inputs.registries == 'both' || (inputs.channel == 'stable' && inputs.version == '1.0.0' && vars.SDK_STABLE_APPROVED_VERSION == inputs.version)) &&
       inputs.expected_commit == github.sha && inputs.expected_commit == vars.SDK_APPROVED_COMMIT &&
       vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
       github.repository_owner == 'Licenchain-UAB' && github.event.repository.private == false
@@ -166,7 +167,7 @@ jobs:
     # Job condition is evaluated by Actions before any checkout or OIDC-enabled runner starts.
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true &&
-      inputs.registries != 'npm' && (inputs.channel == 'rc' || inputs.registries == 'both') &&
+      inputs.registries != 'npm' && (inputs.channel == 'rc' || inputs.registries == 'both' || (inputs.channel == 'stable' && inputs.version == '1.0.0' && vars.SDK_STABLE_APPROVED_VERSION == inputs.version)) &&
       inputs.expected_commit == github.sha && inputs.expected_commit == vars.SDK_APPROVED_COMMIT &&
       vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
       github.repository_owner == 'Licenchain-UAB' && github.event.repository.private == false
@@ -219,7 +220,7 @@ jobs:
     # Job condition is evaluated by Actions before any checkout or OIDC-enabled runner starts.
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true &&
-      inputs.registries != 'npm' && (inputs.channel == 'rc' || inputs.registries == 'both') &&
+      inputs.registries != 'npm' && (inputs.channel == 'rc' || inputs.registries == 'both' || (inputs.channel == 'stable' && inputs.version == '1.0.0' && vars.SDK_STABLE_APPROVED_VERSION == inputs.version)) &&
       inputs.expected_commit == github.sha && inputs.expected_commit == vars.SDK_APPROVED_COMMIT &&
       vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
       github.repository_owner == 'Licenchain-UAB' && github.event.repository.private == false

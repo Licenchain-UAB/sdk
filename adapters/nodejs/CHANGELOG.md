@@ -1,5 +1,9 @@
 # Changelog — @licenchain/node
 
+## 1.0.0
+
+- First official stable release. Public API and behavior unchanged from the release candidate; package versions and dependency pins aligned.
+
 ## 0.1.0-rc.1 (release candidate)
 
 - `licenceGuard`: Connect/Express-style middleware; `next()` only for an `allowed` licence (`req.licence`, response

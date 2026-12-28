@@ -1,6 +1,6 @@
 # licenchain-mcp (Python)
 
-MCP server middleware for `licenchain-sdk` and the official Python MCP SDK (FastMCP). Release candidate `0.1.0rc1`; not a stable release.
+MCP server middleware for `licenchain-sdk` and the official Python MCP SDK (FastMCP). Version `1.0.0`.
 
 ```python
 @server.tool()
