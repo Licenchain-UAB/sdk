@@ -1,21 +1,19 @@
 # LicenChain SDK & Access Adapters
 
-Server-side SDKs and thin access adapters for the LicenChain Seller API: licence **Verify**, **licensing request**
-creation and **Request Status**, and signed **`licence.issued` webhook** verification with correlated acknowledgements.
-See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration guides and API reference.
+**Integrate LicenChain licensing directly into your application with our TypeScript and Python SDKs.** Create licensing requests, track request status, securely process license issuance events and verify licenses. Ready-to-use adapters for Cloudflare Workers, Node.js, AWS Lambda and MCP simplify integration with your existing authentication and access control.
 
-**Version 1.0.1.** TypeScript and Python SDKs share the same public API contract. See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration instructions.
+**Version 1.0.1.** Both SDKs share the same public API contract. See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration guides and API reference.
 
 ## Layout
 
 | Path | Package | Purpose |
 | --- | --- | --- |
-| `sdk/typescript/` | `@licenchain/sdk` (npm) | Portable fetch-based client (Node.js, Cloudflare Workers, Lambda). No runtime dependencies. |
-| `sdk/python/` | `licenchain-sdk` (PyPI, import `licenchain`) | Standard-library client with the same semantics. |
-| `adapters/cloudflare/` | `@licenchain/cloudflare` | Workers / Pages Functions: protected content/API, commerce request/status and webhook receiver. |
-| `adapters/nodejs/` | `@licenchain/node` | Framework-neutral Node.js middleware and webhook handler. |
-| `adapters/aws-lambda/` | `@licenchain/aws-lambda`, `licenchain-aws-lambda` | Lambda handlers (TypeScript, Python), FastAPI dependency, secret providers. |
-| `adapters/mcp/` | `@licenchain/mcp`, `licenchain-mcp` | MCP server middleware for protected tools (TypeScript, Python). |
+| `sdk/typescript/` | `@licenchain/sdk` (npm) | Full SDK functionality in TypeScript. No runtime dependencies. |
+| `sdk/python/` | `licenchain-sdk` (PyPI, import `licenchain`) | Full SDK functionality in Python. Standard library only. |
+| `adapters/cloudflare/` | `@licenchain/cloudflare` (npm) | All SDK operations in Cloudflare Workers and Pages. |
+| `adapters/nodejs/` | `@licenchain/node` (npm) | All SDK operations in Node.js applications. |
+| `adapters/aws-lambda/` | `@licenchain/aws-lambda` (npm), `licenchain-aws-lambda` (PyPI) | All SDK operations in AWS Lambda functions. |
+| `adapters/mcp/` | `@licenchain/mcp` (npm), `licenchain-mcp` (PyPI) | License verification before MCP tool access; other licensing operations via the SDK. |
 | `examples/` | – | Minimal runnable examples (allowed, denied, unavailable) against a local synthetic stub. |
 | `tests/vectors/` | – | Language-neutral contract vectors run by both SDKs. |
 | `contract/` | – | Pinned OpenAPI contract, provenance and drift check. |

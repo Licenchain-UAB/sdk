@@ -37,3 +37,5 @@ transport or fixture) or NOT TESTED / BLOCKED, and never present SIMULATED as li
 - No package publishing (npm, PyPI), no public repository visibility change, no docs publication, no tag/release and no
   deployment without explicit owner approval. Release candidates require explicit prerelease approval; stable versions require completed acceptance, except the owner-approved first `1.0.0` release with a version-specific decision, all technical release gates, and separate customer integration acceptance. The owner also approved the metadata-only `1.0.1` patch, restricted to the exact independently reviewed source tree and both registry releases; this exception does not apply to future versions.
 - No changes to customer integrations.
+
+- Treat the public SDK release as one product: review npm and PyPI summary/README, repository README, Developer Portal overview and install commands together. Use consistent sentence case and product vocabulary; explain all SDK operations in supported runtimes, distinguish runtime helpers from the full SDK, label TypeScript/npm and Python/PyPI links. Verify the live public surfaces before announcing a finished release.

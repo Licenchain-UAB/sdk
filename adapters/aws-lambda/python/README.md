@@ -21,8 +21,8 @@ closed and is never retried automatically; a later 401 after the cooldown may pe
 and failure backoff are independent; failed reads never return stale credentials. Use `invalidate()` only for an
 explicit operator action, not the SDK callback. This is per warm process, not a distributed limiter.
 
-FastAPI (install from a checkout of this repository, together with the SDK so pip never looks the names up on PyPI:
-`pip install ./sdk/python "./adapters/aws-lambda/python[fastapi]"`):
+FastAPI (install from PyPI using `pip install "licenchain-aws-lambda[fastapi]"`; to use a local checkout, run
+`pip install ./sdk/python "./adapters/aws-lambda/python[fastapi]"` from the repository root):
 
 ```python
 from licenchain_aws_lambda.fastapi import LicencePrivacyMiddleware, licence_dependency, licence_issued_endpoint
