@@ -1,7 +1,7 @@
 # licenchain-sdk (Python)
 
 Standard-library server-side LicenChain client (Python 3.10+, no runtime dependencies) with the same functions,
-outcomes and shared contract vectors as `@licenchain/sdk`. Version `1.0.0`.
+outcomes and shared contract vectors as `@licenchain/sdk`. Version `1.0.1`.
 
 ```python
 from licenchain import LicenChainClient, VerifyExpectation

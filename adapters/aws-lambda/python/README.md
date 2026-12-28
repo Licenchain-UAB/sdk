@@ -1,6 +1,6 @@
 # licenchain-aws-lambda (Python)
 
-AWS Lambda adapter for `licenchain-sdk`, with a FastAPI reference. Version `1.0.0`.
+AWS Lambda adapter for `licenchain-sdk`, with a FastAPI reference. Version `1.0.1`.
 
 ```python
 import os

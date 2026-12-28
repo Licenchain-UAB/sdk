@@ -1,7 +1,7 @@
 {
   "name": "@licenchain/node",
-  "version": "1.0.0",
-  "description": "Node.js adapter for @licenchain/sdk: Connect/Express-style licence middleware and a node:http licence.issued receiver.",
+  "version": "1.0.1",
+  "description": "LicenChain integration for Node.js applications: licensing requests, request status, license verification, and signed webhooks through the SDK.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -31,7 +31,7 @@
     "test": "node --test --test-reporter=spec test/*.test.ts"
   },
   "dependencies": {
-    "@licenchain/sdk": "1.0.0"
+    "@licenchain/sdk": "1.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

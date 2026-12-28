@@ -1,6 +1,6 @@
 # @licenchain/aws-lambda (TypeScript)
 
-AWS Lambda adapter (API Gateway v2 / Function URL) for `@licenchain/sdk`. Version `1.0.0`.
+AWS Lambda adapter (API Gateway v2 / Function URL) for `@licenchain/sdk`. Version `1.0.1`.
 
 ```ts
 import { createLicenChainClient } from '@licenchain/sdk';
