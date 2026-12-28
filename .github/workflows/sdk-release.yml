@@ -77,6 +77,8 @@ jobs:
         run: if node scripts/check-public-release.mjs; then exit 1; fi
       - name: Gate publication before building
         if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_RELEASE_READ_TOKEN: ${{ github.token }}
         run: node scripts/check-public-release.mjs
       - run: npm ci --no-audit --no-fund
       - run: npm run build && npm run typecheck && npm test
@@ -135,7 +137,10 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
+      - name: Verify exact public main and release guards
+        env:
+          GH_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: sdk-artifacts-${{ env.EXPECTED_SHA }}
@@ -177,7 +182,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: {node-version: 24}
-      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
+      - name: Verify exact public main and release guards
+        env:
+          GH_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: sdk-artifacts-${{ env.EXPECTED_SHA }}
@@ -235,7 +243,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: {node-version: 24}
-      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
+      - name: Verify exact public main and release guards
+        env:
+          GH_RELEASE_READ_TOKEN: ${{ github.token }}
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: sdk-artifacts-${{ env.EXPECTED_SHA }}
