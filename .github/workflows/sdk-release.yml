@@ -153,7 +153,7 @@ jobs:
             if [ "$result" = same ]; then continue; fi
             test "$result" = missing
             npm publish "$file" --access public --provenance --tag "$tag"
-            test "$(node scripts/registry-existing.mjs npm "@licenchain/$name" "$RELEASE_VERSION" "$file")" = same
+            test "$(node scripts/registry-existing.mjs npm "@licenchain/$name" "$RELEASE_VERSION" "$file" --wait)" = same
           done
 
   publish-pypi:
@@ -204,7 +204,7 @@ jobs:
         run: |
           PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
           file="artifact/python/$(echo "$PACKAGE_NAME" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
-          test "$(node scripts/registry-existing.mjs pypi "$PACKAGE_NAME" "$PY_RELEASE_VERSION" "$file")" = same
+          test "$(node scripts/registry-existing.mjs pypi "$PACKAGE_NAME" "$PY_RELEASE_VERSION" "$file" --wait)" = same
 
   publish-pypi-adapters:
     needs: [prepare, publish-pypi]
@@ -262,7 +262,7 @@ jobs:
         run: |
           PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
           file="artifact/python/$(echo "$PACKAGE_NAME" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
-          test "$(node scripts/registry-existing.mjs pypi "$PACKAGE_NAME" "$PY_RELEASE_VERSION" "$file")" = same
+          test "$(node scripts/registry-existing.mjs pypi "$PACKAGE_NAME" "$PY_RELEASE_VERSION" "$file" --wait)" = same
 
   registry-smoke:
     needs: [publish-npm, publish-pypi, publish-pypi-adapters]
