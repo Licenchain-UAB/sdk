@@ -76,7 +76,9 @@ if (metadataOwnerPatch) {
     'metadata patch must start at the verified 1.0.0 release');
   const currentTree = await retrieve(`/repos/${repo}/git/trees/${head.commit.tree.sha}?recursive=1`);
   const reviewedTree = await retrieve(`/repos/${repo}/git/trees/${reviewed.tree.sha}?recursive=1`);
-  const guardFiles = new Set(["AGENTS.md","docs/RELEASE.md","docs/RELEASE-GATE.json","scripts/check-public-release.mjs"]);
+  const guardFiles = new Set(["AGENTS.md","docs/RELEASE.md","docs/RELEASE-GATE.json","scripts/check-public-release.mjs",".github/workflows/sdk-release.yml"]);
+  assert(currentTree.tree.find(e => e.path === '.github/workflows/sdk-release.yml' && e.type === 'blob')?.sha === '46a8a927960a3cffba2373480b5f075a01039d80',
+    'metadata patch permits only the exact reviewed npm registry-readback workflow fix');
   assert(!currentTree.truncated && !reviewedTree.truncated, 'complete release trees required');
   const leaves = tree => tree.tree.filter(e => e.type !== 'tree' && !guardFiles.has(e.path))
     .map(e => `${e.path}:${e.mode}:${e.type}:${e.sha}`).sort();

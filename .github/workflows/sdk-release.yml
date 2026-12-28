@@ -153,14 +153,39 @@ jobs:
           node -e "let [a,b]=require('child_process').execFileSync('npm',['--version'],{encoding:'utf8'}).trim().split('.').map(Number); if (a<11 || (a===11 && b<21) || (a===12 && b<2)) process.exit(1)"
           tag=latest
           if [ "$SDK_RELEASE_CHANNEL" = rc ]; then tag=rc; fi
-          for name in sdk cloudflare node aws-lambda mcp; do
+          # npm may accept an upload before the immutable version becomes publicly visible.
+          # Preserve the core-first dependency order, then upload independent adapters without
+          # serially waiting for each registry readback. Verify all bytes before success.
+          upload_npm() {
+            local name="$1" file result
             file="artifact/npm/licenchain-$name-$RELEASE_VERSION.tgz"
             result=$(node scripts/registry-existing.mjs npm "@licenchain/$name" "$RELEASE_VERSION" "$file")
-            if [ "$result" = same ]; then continue; fi
+            if [ "$result" = same ]; then return 0; fi
             test "$result" = missing
             npm publish "$file" --access public --provenance --tag "$tag"
-            test "$(node scripts/registry-existing.mjs npm "@licenchain/$name" "$RELEASE_VERSION" "$file" --wait)" = same
+          }
+          verify_npm() {
+            local name="$1" file result
+            file="artifact/npm/licenchain-$name-$RELEASE_VERSION.tgz"
+            for attempt in 1 2 3; do
+              result=$(node scripts/registry-existing.mjs npm "@licenchain/$name" "$RELEASE_VERSION" "$file" --wait) || return 1
+              if [ "$result" = same ]; then echo "Verified @licenchain/$name@$RELEASE_VERSION"; return 0; fi
+              test "$result" = missing || return 1
+            done
+            echo "Registry has not made @licenchain/$name@$RELEASE_VERSION visible after accepted upload; retry readback only after visibility." >&2
+            return 1
+          }
+          upload_npm sdk
+          verify_npm sdk
+          for name in cloudflare node aws-lambda mcp; do upload_npm "$name"; done
+          pids=()
+          for name in cloudflare node aws-lambda mcp; do
+            verify_npm "$name" &
+            pids+=("$!")
           done
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          test "$failed" = 0
 
   publish-pypi:
     needs: prepare
