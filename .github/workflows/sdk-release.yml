@@ -344,7 +344,7 @@ jobs:
       vars.SDK_PUBLISH_ENABLED == 'true' && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
       github.repository == 'Licenchain-UAB/sdk' && github.event.repository.private == false
     permissions: { contents: read }
-    environment: sdk-portal-dispatch
+    environment: sdk-contract-review
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

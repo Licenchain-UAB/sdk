@@ -11,3 +11,9 @@ For an RC, select `pypi` or `npm` to publish a registry independently when only 
 
 ## Public presentation check
 Before announcing a release, review the actual npm/PyPI descriptions, root GitHub README and Developer Portal side by side. Use consistent sentence case, accurately present licensing requests, request status, license verification and signed webhooks through the SDK in supported runtimes, distinguish MCP tool access, and label TypeScript and Python package links separately. Verify public version links, install commands and descriptions match the released version; include this in independent review and live readback.
+
+## Docs Dispatch credentials
+
+Use only the existing main-only `sdk-contract-review` environment for the Docs Dispatch App in this repository. Set the variable `DOCS_DISPATCH_APP_ID` to `6428509` and store its PEM as the environment secret `DOCS_DISPATCH_APP_PRIVATE_KEY`. Rotate the key here and in the website's main-only `developer-sdk-dispatch` environment. Keep the key out of logs and repository files.
+
+Contract review requests a short-lived token for `sdk` with Contents and Pull requests write. After a verified stable release, the portal receipt job requests a separate token for `licenchain-website` with Actions write only. Keep the registry publishing environments and approval gates unchanged. After rotation, check the next authorized workflow runs for successful token creation and receipt verification.

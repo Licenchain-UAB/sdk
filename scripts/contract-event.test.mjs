@@ -132,6 +132,7 @@ test('only changed contracts mint a repository-scoped Docs Dispatch App token fo
 
 test('portal dispatch only requests website Actions write',()=>{
   const receipt=read('.github/workflows/sdk-release.yml','utf8').split('\n  portal-receipt:')[1];
+  assert.match(receipt,/^    environment: sdk-contract-review$/m);
   assert(receipt.includes('vars.DOCS_DISPATCH_APP_ID'));
   assert(receipt.includes('secrets.DOCS_DISPATCH_APP_PRIVATE_KEY'));
   assert.match(receipt,/owner: Licenchain-UAB\n +repositories: licenchain-website\n/);
