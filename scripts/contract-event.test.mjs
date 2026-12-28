@@ -113,3 +113,19 @@ test('same contract, new serving build updates only evidence; matching Sandbox i
   assert.equal((await anchored(pin,p,sandbox,async()=>{throw Error('stale')})).builds.length,1);
   assert.equal((await anchored(pin,p,{...sandbox,publicContractSha256:'0'.repeat(64)},async()=>{})).builds.length,1);
 });
+
+test('only changed contracts mint a repository-scoped SDK App token for PR writes',()=>{
+  const [review,dispatch]=read('.github/workflows/sdk-contract.yml','utf8').split('\n  dispatch-ci:');
+  assert.match(review,/environment: sdk-contract-review/);
+  assert.match(review,/permissions: \{ contents: read \}/);
+  assert.equal(review.match(/if: steps.candidate.outputs.changed == 'true'/g)?.length,2);
+  assert.match(review,/actions\/create-github-app-token@[a-f0-9]{40}\n/);
+  assert(review.includes('vars.SDK_CONTRACT_APP_ID'));
+  assert(review.includes('secrets.SDK_CONTRACT_APP_PRIVATE_KEY'));
+  assert.match(review,/owner: Licenchain-UAB\n +repositories: sdk\n/);
+  assert.deepEqual(review.match(/permission-[\w-]+: \w+/g),['permission-contents: write','permission-pull-requests: write']);
+  assert(review.includes('GH_TOKEN: ${{ steps.contract.outputs.token }}'));
+  assert.doesNotMatch(review,/DOCS_DISPATCH|github\.token|skip-token-revoke/);
+  assert.doesNotMatch(dispatch,/SDK_CONTRACT_APP|steps\.contract/);
+  assert(dispatch.includes('GH_TOKEN: ${{ github.token }}'));
+});

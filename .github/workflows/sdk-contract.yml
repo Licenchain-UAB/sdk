@@ -13,7 +13,7 @@ jobs:
   review:
     environment: sdk-contract-review
     runs-on: ubuntu-latest
-    permissions: { contents: write, pull-requests: write }
+    permissions: { contents: read }
     outputs:
       head: ${{ steps.review.outputs.head }}
     timeout-minutes: 10
@@ -25,15 +25,30 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 24 }
-      - run: node scripts/contract-event.mjs
+      - id: candidate
+        run: |
+          node scripts/contract-event.mjs
+          if test -f "$RUNNER_TEMP/impact.md"; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
         env:
           BUILD_ID: ${{ inputs.build_id }}
           CONTRACT_SHA: ${{ inputs.contract_sha256 }}
           CONTRACT_EVENT: ${{ inputs.payload }}
-      - name: Open one review per semantic hash using the job token
+      - name: Mint a short-lived SDK review token
+        id: contract
+        if: steps.candidate.outputs.changed == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          app-id: ${{ vars.SDK_CONTRACT_APP_ID }}
+          private-key: ${{ secrets.SDK_CONTRACT_APP_PRIVATE_KEY }}
+          owner: Licenchain-UAB
+          repositories: sdk
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open one review per semantic hash using the SDK App
+        if: steps.candidate.outputs.changed == 'true'
         id: review
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.contract.outputs.token }}
           HASH: ${{ inputs.contract_sha256 }}
           BUILD: ${{ inputs.build_id }}
         run: |
