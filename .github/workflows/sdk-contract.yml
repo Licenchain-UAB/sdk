@@ -40,6 +40,24 @@ jobs:
           branch="contract/$HASH"
           pr=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[].url')
           if [ -n "$pr" ]; then
+            path=contract/PROVENANCE.json
+            gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$branch" > "$RUNNER_TEMP/existing.json"
+          node --input-type=module <<'NODE'
+          import {repin} from './scripts/contract-event.mjs';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const tmp=process.env.RUNNER_TEMP;
+          const blob=JSON.parse(readFileSync(tmp+'/existing.json'));
+          const current=JSON.parse(Buffer.from(blob.content,'base64'));
+          const candidate=JSON.parse(readFileSync('contract/PROVENANCE.json'));
+          const updated=repin(current,candidate);
+          if(updated) writeFileSync(tmp+'/repin.json',JSON.stringify({branch:'contract/'+process.env.HASH,
+            sha:blob.sha,message:'Refresh verified serving evidence for '+process.env.BUILD,
+            content:Buffer.from(JSON.stringify(updated,null,2)+'\n').toString('base64')}));
+          NODE
+            if test -f "$RUNNER_TEMP/repin.json"; then
+              gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$path" --input "$RUNNER_TEMP/repin.json" >/dev/null
+              gh pr edit "$pr" --body-file "$RUNNER_TEMP/impact.md"
+            fi
             echo "Existing review $pr for $HASH / $BUILD" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

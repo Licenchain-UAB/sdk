@@ -79,7 +79,26 @@ export function mapOptional() {
   edit('sdk/typescript/test/requests.test.ts',[['    assert.equal(sent.licenceCount,','    assert.equal(sent.referenceCode, input.referenceCode);\n    assert.equal(sent.licenceCount,']]);
   edit('sdk/python/tests/test_licensing_requests.py',[['    assert sent.get("licenceCount")','    assert sent.get("referenceCode") == data.get("referenceCode")\n    assert sent.get("licenceCount")']]);
 }
-export async function prepare({contract,provenance:p}, verify=assertServingEvidence) {
+export async function anchored(pin,p,sandbox,verify) {
+  const builds=[p];
+  if (sandbox?.environment==='sandbox' && sandbox.publicContractSha256===p.publicContractSha256) {
+    try {
+      assert.deepEqual(Object.keys(sandbox).sort(),Object.keys(p).sort());
+      assert.deepEqual(sandbox.availability,p.availability);
+      assert.deepEqual(sandbox.unverified,p.unverified);
+      await verify(sandbox);
+      builds.push(sandbox);
+    } catch { console.warn('Sandbox parity still pending'); }
+  }
+  return {...pin,builds};
+}
+export function repin(current,candidate) {
+  assert.deepEqual(current.pin,candidate.pin);
+  const ids=x=>x.builds.map(b=>[b.environment,b.buildId,b.sourceContractSha256,b.version,b.servedTimestamp,b.probes]);
+  if (canonicalJson(ids(current))===canonicalJson(ids(candidate))) return null;
+  return {...current,builds:candidate.builds};
+}
+export async function prepare({contract,provenance:p,sandbox}, verify=assertServingEvidence) {
   assert.deepEqual(Object.keys(p).sort(),Object.keys(json('contract/PROVENANCE.json').builds[0]).sort());
   const pin=json('contract/PROVENANCE.json'), old=json('contract/openapi.json');
   validatePin(read('contract/openapi.json'),pin);
@@ -88,7 +107,7 @@ export async function prepare({contract,provenance:p}, verify=assertServingEvide
   await verify(p);
   if (!result) return;
   // Never claim the old Sandbox observed the new production contract.
-  pin.builds=[p];
+  pin.builds=(await anchored(pin,p,sandbox,verify)).builds;
   pin.pin={fileSha256:result.after,publicContractSha256:result.after};
   write('contract/openapi.json',canonicalJson(contract));
   write('contract/PROVENANCE.json',JSON.stringify(pin,null,2)+'\n');
@@ -96,7 +115,7 @@ export async function prepare({contract,provenance:p}, verify=assertServingEvide
   write(process.env.RUNNER_TEMP+'/impact.md',[
     'Contract impact: '+result.kind+' → '+result.version,
     'Before '+result.before,'After '+result.after,'Production '+result.build,
-    result.action,'Blocked until independently verified Sandbox evidence is added. Do not copy Production evidence.',
+    result.action,pin.builds.length===2?'Sandbox parity verified.':'Blocked until independently verified Sandbox evidence is added. Do not copy Production evidence.',
     'Acceptance: reconcile operation manifest, update both clients and shared vectors, review adapter examples, run exact CI, obtain acceptance and explicit version approval.',
     'Changed paths (JSON): '+JSON.stringify(result.fields).replace(/[<>@\x60]/g,'_').slice(0,16000)
   ].join('\n\n'));

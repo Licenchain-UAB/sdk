@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync as read} from 'node:fs';
-import {plan,hash} from './contract-event.mjs';
+import {plan,hash,anchored,repin} from './contract-event.mjs';
 import {verify,names,coordinates} from './registry-receipt.mjs';
 const spec=JSON.parse(read('contract/openapi.json'));
 const evidence=JSON.parse(read('contract/PROVENANCE.json')).builds.find(b=>b.environment==='production');
@@ -42,13 +42,17 @@ test('redelivery executes actual workflow PR guard once',async()=>{
   const {mkdtempSync,writeFileSync}=await import('node:fs');
   const {tmpdir}=await import('node:os');
   const dir=mkdtempSync(tmpdir()+'/sdk-review-');
-  const script=read('.github/workflows/sdk-contract.yml','utf8').split('run: |\n').at(-1);
+  const script=read('.github/workflows/sdk-contract.yml','utf8').split('run: |\n').at(-1).replace(/^          /gm,'');
   writeFileSync(dir+'/impact.md','synthetic');
+  const {mkdirSync,copyFileSync}=await import('node:fs');
+  for(const d of ['scripts','contract']) mkdirSync(dir+'/'+d);
+  for(const f of ['scripts/check-contract.mjs','scripts/contract-event.mjs','contract/PROVENANCE.json']) copyFileSync(f,dir+'/'+f);
   const mock=`
     git() { if [ "$1" = ls-remote ]; then return 2; fi; return 0; }
     curl() { echo '{"buildId":"build"}'; }
     gh() {
       case "$1 $2" in
+        "api "*contents*) echo "$BLOB" ;;
         "api "*) echo main ;;
         "pr list") if test -f opened; then cat opened; fi ;;
         "pr create") echo review | tee -a opened ;;
@@ -59,8 +63,24 @@ test('redelivery executes actual workflow PR guard once',async()=>{
   `;
   for(let i=0;i<2;i++){
     const p=spawnSync('bash',['-eo','pipefail','-c',mock+script],{cwd:dir,encoding:'utf8',
-      env:{PATH:process.env.PATH,RUNNER_TEMP:dir,GITHUB_SHA:'main',BUILD:'build',HASH:'a'.repeat(64),GITHUB_STEP_SUMMARY:dir+'/summary'}});
+      env:{BLOB:JSON.stringify({content:read('contract/PROVENANCE.json').toString('base64')}),PATH:process.env.PATH,RUNNER_TEMP:dir,GITHUB_SHA:'main',BUILD:'build',HASH:'a'.repeat(64),GITHUB_STEP_SUMMARY:dir+'/summary'}});
     assert.equal(p.status,0,p.stderr);
   }
   assert.equal(read(dir+'/opened','utf8'),'review\n');
+});
+
+test('same contract, new serving build updates only evidence; matching Sandbox is re-probed',async()=>{
+  const pin=JSON.parse(read('contract/PROVENANCE.json'));
+  const p={...evidence,buildId:'1'.repeat(40)};
+  const sandbox=pin.builds.find(x=>x.environment==='sandbox');
+  let checks=0;
+  const next=await anchored(pin,p,sandbox,async()=>{checks++});
+  assert.equal(checks,1);
+  assert.equal(next.builds.length,2);
+  const changed=repin({...pin,manual:'retain'},next);
+  assert.equal(changed.manual,'retain');
+  assert.equal(changed.builds[0].buildId,p.buildId);
+  assert.equal(repin(changed,next),null);
+  assert.equal((await anchored(pin,p,sandbox,async()=>{throw Error('stale')})).builds.length,1);
+  assert.equal((await anchored(pin,p,{...sandbox,publicContractSha256:'0'.repeat(64)},async()=>{})).builds.length,1);
 });
