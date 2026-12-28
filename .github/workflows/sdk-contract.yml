@@ -1,0 +1,126 @@
+name: Review deployed Seller contract
+on:
+  workflow_dispatch:
+    inputs:
+      payload: { required: true, type: string }
+      build_id: { required: true, type: string }
+      contract_sha256: { required: true, type: string }
+permissions: {}
+concurrency:
+  group: sdk-contract-review
+  cancel-in-progress: false
+jobs:
+  review:
+    environment: sdk-contract-review
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    outputs:
+      head: ${{ steps.review.outputs.head }}
+    timeout-minutes: 10
+    steps:
+      - name: Require trusted Portal and current main
+        if: github.ref != 'refs/heads/main' || github.repository != 'Licenchain-UAB/sdk' || vars.PORTAL_ACTOR == '' || github.actor != vars.PORTAL_ACTOR
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: 24 }
+      - id: candidate
+        run: |
+          node scripts/contract-event.mjs
+          if test -f "$RUNNER_TEMP/impact.md"; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+        env:
+          BUILD_ID: ${{ inputs.build_id }}
+          CONTRACT_SHA: ${{ inputs.contract_sha256 }}
+          CONTRACT_EVENT: ${{ inputs.payload }}
+      - name: Mint a short-lived SDK review token
+        id: contract
+        if: steps.candidate.outputs.changed == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          app-id: ${{ vars.DOCS_DISPATCH_APP_ID }}
+          private-key: ${{ secrets.DOCS_DISPATCH_APP_PRIVATE_KEY }}
+          owner: Licenchain-UAB
+          repositories: sdk
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open one review per semantic hash using the scoped Docs Dispatch token
+        if: steps.candidate.outputs.changed == 'true'
+        id: review
+        env:
+          GH_TOKEN: ${{ steps.contract.outputs.token }}
+          HASH: ${{ inputs.contract_sha256 }}
+          BUILD: ${{ inputs.build_id }}
+        run: |
+          test -f "$RUNNER_TEMP/impact.md" || exit 0
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
+          test "$(curl -fsS https://platform.licenchain.io/api/version | jq -r .buildId)" = "$BUILD"
+          branch="contract/$HASH"
+          git config user.name 'SDK contract automation'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/contract.gitconfig"
+          gh auth setup-git
+          dispatch_head() {
+            [[ "$1" =~ ^[a-f0-9]{40}$ ]]
+            echo "head=$1" >> "$GITHUB_OUTPUT"
+          }
+          pr=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[].url')
+          if [ -n "$pr" ]; then
+            path=contract/PROVENANCE.json
+            git fetch --no-tags origin "refs/heads/$branch"
+            head=$(git rev-parse FETCH_HEAD)
+            git show "$head:$path" > "$RUNNER_TEMP/existing.json"
+            git show "$head:contract/openapi.json" > "$RUNNER_TEMP/branch-contract.json"
+          node --input-type=module <<'NODE'
+          import {repin} from './scripts/contract-event.mjs';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const tmp=process.env.RUNNER_TEMP;
+          const current=JSON.parse(readFileSync(tmp+'/existing.json'));
+          const branchContract=JSON.parse(readFileSync(tmp+'/branch-contract.json'));
+          const candidate=JSON.parse(readFileSync('contract/PROVENANCE.json'));
+          const updated=repin(current,candidate,branchContract);
+          if(updated) writeFileSync(tmp+'/repin.json',JSON.stringify(updated,null,2)+'\n');
+          NODE
+            if test -f "$RUNNER_TEMP/repin.json"; then
+              # Preserve manual edits without checking out or executing PR code.
+              export GIT_INDEX_FILE="$RUNNER_TEMP/repin.index"
+              git read-tree "$head"
+              blob=$(git hash-object -w "$RUNNER_TEMP/repin.json")
+              git update-index --add --cacheinfo "100644,$blob,$path"
+              head=$(git commit-tree "$(git write-tree)" -p "$head" -m "Refresh verified serving evidence for $BUILD")
+              git push origin "$head:refs/heads/$branch"
+              unset GIT_INDEX_FILE
+            fi
+            dispatch_head "$head"
+            echo "Existing review $pr for $HASH / $BUILD" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git add -u contract sdk tests/vectors
+          git commit -m "Review deployed Seller contract $HASH"
+          head=$(git rev-parse HEAD)
+          if ! git ls-remote --exit-code origin "refs/heads/$branch"; then
+            git push origin "HEAD:refs/heads/$branch"
+          else
+            git fetch origin "$branch"
+            git diff --exit-code HEAD FETCH_HEAD
+            head=$(git rev-parse FETCH_HEAD)
+          fi
+          pr=$(gh pr create --base main --head "$branch" --title "Review Seller API $HASH" --body-file "$RUNNER_TEMP/impact.md")
+          echo "Created review $pr for $HASH / $BUILD" >> "$GITHUB_STEP_SUMMARY"
+          dispatch_head "$head"
+  dispatch-ci:
+    needs: review
+    if: needs.review.outputs.head != ''
+    runs-on: ubuntu-latest
+    permissions: { actions: write, contents: read }
+    steps:
+      - name: Dispatch engineering CI for the reviewed head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.review.outputs.head }}
+          HASH: ${{ inputs.contract_sha256 }}
+        run: |
+          [[ "$HASH" =~ ^[a-f0-9]{64}$ && "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          branch="contract/$HASH"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq .object.sha)" = "$HEAD_SHA"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f expected_head="$HEAD_SHA"

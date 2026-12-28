@@ -6,6 +6,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      expected_head:
+        description: Exact contract review head
+        type: string
+        required: false
       lockfile:
         description: Generate package-lock.json as an artifact (local registry access is restricted)
         type: boolean
@@ -23,11 +27,14 @@ jobs:
     name: contract
     runs-on: ubuntu-latest
     steps:
+      - name: Reject stale contract review dispatch
+        if: github.event_name == 'workflow_dispatch' && (startsWith(github.ref, 'refs/heads/contract/') || inputs.expected_head != '') && inputs.expected_head != github.sha
+        run: exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node scripts/check-contract.mjs
-      - run: node --test scripts/check-contract.test.mjs scripts/registry-existing.test.mjs
+      - run: node --test scripts/contract-event.test.mjs scripts/check-contract.test.mjs scripts/registry-existing.test.mjs
       - run: node scripts/scan-secrets.mjs
 
   typescript:
@@ -38,6 +45,9 @@ jobs:
       matrix:
         node: [22, 24]
     steps:
+      - name: Reject stale contract review dispatch
+        if: github.event_name == 'workflow_dispatch' && (startsWith(github.ref, 'refs/heads/contract/') || inputs.expected_head != '') && inputs.expected_head != github.sha
+        run: exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '${{ matrix.node }}' }
@@ -73,6 +83,9 @@ jobs:
       matrix:
         python: ['3.10', '3.11', '3.12', '3.13']
     steps:
+      - name: Reject stale contract review dispatch
+        if: github.event_name == 'workflow_dispatch' && (startsWith(github.ref, 'refs/heads/contract/') || inputs.expected_head != '') && inputs.expected_head != github.sha
+        run: exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '${{ matrix.python }}' }
@@ -93,6 +106,9 @@ jobs:
     name: release candidate check
     runs-on: ubuntu-latest
     steps:
+      - name: Reject stale contract review dispatch
+        if: github.event_name == 'workflow_dispatch' && (startsWith(github.ref, 'refs/heads/contract/') || inputs.expected_head != '') && inputs.expected_head != github.sha
+        run: exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
@@ -111,6 +127,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.lockfile
     runs-on: ubuntu-latest
     steps:
+      - name: Reject stale contract review dispatch
+        if: github.event_name == 'workflow_dispatch' && (startsWith(github.ref, 'refs/heads/contract/') || inputs.expected_head != '') && inputs.expected_head != github.sha
+        run: exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
