@@ -1,0 +1,1566 @@
+{
+ "description": "Shared Licensing Request creation vectors (contract 1.0). SIMULATED transport; synthetic data only.",
+ "defaults": {
+  "now": "2027-03-01T12:00:00Z",
+  "idempotencyKey": "order-2027-0001-attempt-key",
+  "input": {
+   "externalOrderId": "order-2027-0001",
+   "productRef": "example-workspace-pro",
+   "buyer": {
+    "organizationName": "Example Buyer Ltd",
+    "contactEmail": "buyer@example.com"
+   },
+   "price": {
+    "currency": "EUR",
+    "netLicensedAmount": "120.00"
+   },
+   "validity": {
+    "validFrom": "2027-03-01T00:00:00Z",
+    "validUntil": "2028-03-01T00:00:00Z"
+   }
+  },
+  "createdBody": {
+   "schemaVersion": "1.0",
+   "requestId": "lreq_7Hc2mPq9",
+   "externalOrderId": "order-2027-0001",
+   "productRef": "example-workspace-pro",
+   "termsVersion": "v3",
+   "status": "awaiting_buyer",
+   "onboarding": {
+    "url": "https://sandbox.licenchain.example/onboard/synthetic-token",
+    "expiresAt": "2027-03-08T12:00:00Z"
+   },
+   "createdAt": "2027-03-01T12:00:00Z"
+  },
+  "derivedIdempotencyKey": "liKh1OVk7Y5QKLTDxB18NvriqJVm6z2fNHkTDcykwDk"
+ },
+ "cases": [
+  {
+   "name": "created",
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "idempotent replay",
+   "response": {
+    "status": 200,
+    "headers": {
+     "Idempotent-Replayed": "true"
+    }
+   },
+   "expected": {
+    "outcome": "replayed",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "200 without the replay header is not trusted",
+   "response": {
+    "status": 200
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "response for another order",
+   "response": {
+    "status": 201,
+    "bodyPatch": {
+     "externalOrderId": "order-other"
+    }
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "response_mismatch",
+    "httpStatus": 201
+   }
+  },
+  {
+   "name": "response for another product",
+   "response": {
+    "status": 201,
+    "bodyPatch": {
+     "productRef": "other-product"
+    }
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "response_mismatch",
+    "httpStatus": 201
+   }
+  },
+  {
+   "name": "unsupported schema version",
+   "response": {
+    "status": 201,
+    "bodyPatch": {
+     "schemaVersion": "2.0"
+    }
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "malformed_response",
+    "httpStatus": 201
+   }
+  },
+  {
+   "name": "malformed request id",
+   "response": {
+    "status": 201,
+    "bodyPatch": {
+     "requestId": "req-1"
+    }
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "malformed_response",
+    "httpStatus": 201
+   }
+  },
+  {
+   "name": "onboarding link must be https",
+   "response": {
+    "status": 201,
+    "bodyPatch": {
+     "onboarding": {
+      "url": "http://evil.example/x",
+      "expiresAt": "2027-03-08T12:00:00Z"
+     }
+    }
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "malformed_response",
+    "httpStatus": 201
+   }
+  },
+  {
+   "name": "non-JSON success body",
+   "response": {
+    "status": 201,
+    "raw": "<html>ok</html>"
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "malformed_response",
+    "httpStatus": 201
+   }
+  },
+  {
+   "name": "server validation failure",
+   "response": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/validation_failed",
+     "title": "t",
+     "status": 400,
+     "code": "validation_failed",
+     "detail": "d",
+     "traceId": "trace-synthetic-1",
+     "errors": [
+      {
+       "field": "buyer.contactEmail",
+       "code": "invalid_format",
+       "message": "m"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "outcome": "rejected",
+    "code": "validation_failed",
+    "httpStatus": 400,
+    "errorFields": [
+     "buyer.contactEmail"
+    ]
+   }
+  },
+  {
+   "name": "unauthenticated",
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/problem+json",
+     "WWW-Authenticate": "Bearer"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/unauthenticated",
+     "title": "t",
+     "status": 401,
+     "code": "unauthenticated",
+     "detail": "d",
+     "traceId": "trace-synthetic-1"
+    }
+   },
+   "expected": {
+    "outcome": "rejected",
+    "code": "unauthenticated",
+    "httpStatus": 401,
+    "onUnauthorizedCalled": true
+   }
+  },
+  {
+   "name": "marketplace inactive",
+   "response": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/forbidden",
+     "title": "t",
+     "status": 403,
+     "code": "forbidden",
+     "detail": "d",
+     "traceId": "trace-synthetic-1"
+    }
+   },
+   "expected": {
+    "outcome": "rejected",
+    "code": "forbidden",
+    "httpStatus": 403
+   }
+  },
+  {
+   "name": "product not found",
+   "response": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/product_not_found",
+     "title": "t",
+     "status": 404,
+     "code": "product_not_found",
+     "detail": "d",
+     "traceId": "trace-synthetic-1"
+    }
+   },
+   "expected": {
+    "outcome": "rejected",
+    "code": "product_not_found",
+    "httpStatus": 404
+   }
+  },
+  {
+   "name": "duplicate order carries the existing request",
+   "response": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/duplicate_external_order",
+     "title": "t",
+     "status": 409,
+     "code": "duplicate_external_order",
+     "detail": "d",
+     "traceId": "trace-synthetic-1",
+     "existingRequestId": "lreq_Existing01"
+    }
+   },
+   "expected": {
+    "outcome": "conflict",
+    "code": "duplicate_external_order",
+    "httpStatus": 409,
+    "existingRequestId": "lreq_Existing01"
+   }
+  },
+  {
+   "name": "idempotency key reused with another body",
+   "response": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/idempotency_key_reused",
+     "title": "t",
+     "status": 409,
+     "code": "idempotency_key_reused",
+     "detail": "d",
+     "traceId": "trace-synthetic-1"
+    }
+   },
+   "expected": {
+    "outcome": "conflict",
+    "code": "idempotency_key_reused",
+    "httpStatus": 409
+   }
+  },
+  {
+   "name": "rate limited",
+   "response": {
+    "status": 429,
+    "headers": {
+     "content-type": "application/problem+json",
+     "Retry-After": "7"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/rate_limited",
+     "title": "t",
+     "status": 429,
+     "code": "rate_limited",
+     "detail": "d",
+     "traceId": "trace-synthetic-1"
+    }
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "rate_limited",
+    "httpStatus": 429,
+    "retryAfterSeconds": 7
+   }
+  },
+  {
+   "name": "service unavailable keeps the outcome unknown",
+   "response": {
+    "status": 503,
+    "headers": {
+     "content-type": "application/problem+json",
+     "Retry-After": "30"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/service_unavailable",
+     "title": "t",
+     "status": 503,
+     "code": "service_unavailable",
+     "detail": "d",
+     "traceId": "trace-synthetic-1"
+    }
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "service_unavailable",
+    "httpStatus": 503,
+    "retryAfterSeconds": 30
+   }
+  },
+  {
+   "name": "internal error keeps the outcome unknown",
+   "response": {
+    "status": 500,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/internal_error",
+     "title": "t",
+     "status": 500,
+     "code": "internal_error",
+     "detail": "d",
+     "traceId": "trace-synthetic-1"
+    }
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "server_error",
+    "httpStatus": 500
+   }
+  },
+  {
+   "name": "400 without a problem body",
+   "response": {
+    "status": 400,
+    "raw": "<html>bad</html>"
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "http_error",
+    "httpStatus": 400
+   }
+  },
+  {
+   "name": "redirect is never followed",
+   "response": {
+    "status": 302,
+    "headers": {
+     "Location": "https://elsewhere.example/"
+    },
+    "raw": ""
+   },
+   "expected": {
+    "outcome": "unknown",
+    "reason": "redirect",
+    "httpStatus": 302
+   }
+  },
+  {
+   "name": "timeout keeps the outcome unknown",
+   "transport": "timeout",
+   "expected": {
+    "outcome": "unknown",
+    "reason": "timeout"
+   }
+  },
+  {
+   "name": "network failure keeps the outcome unknown",
+   "transport": "network",
+   "expected": {
+    "outcome": "unknown",
+    "reason": "network_error"
+   }
+  },
+  {
+   "name": "credential provider failure sends nothing",
+   "transport": "credential_error",
+   "expected": {
+    "outcome": "unknown",
+    "reason": "credential_unavailable",
+    "requestSent": false
+   }
+  },
+  {
+   "name": "invalid email is rejected locally",
+   "inputPatch": {
+    "buyer": {
+     "organizationName": "Example Buyer Ltd",
+     "contactEmail": "not-an-email"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "buyer.contactEmail"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "unsupported currency is rejected locally",
+   "inputPatch": {
+    "price": {
+     "currency": "USD",
+     "netLicensedAmount": "120.00"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "price.currency"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "amount must have two decimals",
+   "inputPatch": {
+    "price": {
+     "currency": "EUR",
+     "netLicensedAmount": "120"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "price.netLicensedAmount"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "validity must end in the future",
+   "inputPatch": {
+    "validity": {
+     "validFrom": "2026-01-01T00:00:00Z",
+     "validUntil": "2027-01-01T00:00:00Z"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "validity.validUntil"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "validity must be UTC with Z",
+   "inputPatch": {
+    "validity": {
+     "validFrom": "2027-03-01T00:00:00+02:00",
+     "validUntil": "2028-03-01T00:00:00Z"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "validity.validFrom"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "fields outside the contract are not sent",
+   "inputPatch": {
+    "unexpected": "synthetic"
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "unexpected"
+    ],
+    "errorCodes": [
+     "unknown_field"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "optional checkout return forwarded exactly",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "same optional checkout return supports replay",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "response": {
+    "status": 200,
+    "headers": {
+     "Idempotent-Replayed": "true"
+    }
+   },
+   "expected": {
+    "outcome": "replayed",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "canonical encoded path and nondefault port",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example:8443/checkout/a%2Fb",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "canonical punycode hostname",
+   "inputPatch": {
+    "return": {
+     "url": "https://xn--bcher-kva.example/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "canonical IPv6 origin",
+   "inputPatch": {
+    "return": {
+     "url": "https://[2001:db8::1]/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "canonical IPv4-mapped IPv6 origin uses hex",
+   "inputPatch": {
+    "return": {
+     "url": "https://[::ffff:c000:201]/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "noncanonical IPv4-mapped IPv6 dotted URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://[::ffff:192.0.2.1]/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "state minimum length",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "synthetic-state1"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "state maximum length",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "unregistered return URL is rejected by authoritative marketplace",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "response": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "code": "return_url_not_allowed",
+     "errors": [
+      {
+       "field": "return.url",
+       "code": "return_url_not_allowed"
+      }
+     ]
+    }
+   },
+   "expected": {
+    "outcome": "rejected",
+    "code": "return_url_not_allowed",
+    "httpStatus": 400,
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "return_url_not_allowed"
+    ]
+   }
+  },
+  {
+   "name": "changed return under the same idempotency key is conflict",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "synthetic-return-state-02"
+    }
+   },
+   "response": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "code": "idempotency_key_reused"
+    }
+   },
+   "expected": {
+    "outcome": "conflict",
+    "code": "idempotency_key_reused",
+    "httpStatus": 409
+   }
+  },
+  {
+   "name": "return object cannot be null",
+   "inputPatch": {
+    "return": null
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return"
+    ],
+    "errorCodes": [
+     "invalid_type"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "return missing URL",
+   "inputPatch": {
+    "return": {
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "required"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "return missing state",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.state"
+    ],
+    "errorCodes": [
+     "required"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "return nested unknown field",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "synthetic-return-state-01",
+     "extra": "synthetic"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.extra"
+    ],
+    "errorCodes": [
+     "unknown_field"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "return URL wrong type",
+   "inputPatch": {
+    "return": {
+     "url": 8,
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_type"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "return state wrong type",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": false
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.state"
+    ],
+    "errorCodes": [
+     "invalid_type"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "short return state",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "s"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.state"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "long return state",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.state"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "return state not URL-safe",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "synthetic-return-state-01.dot"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.state"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "return state trailing newline",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done",
+     "state": "synthetic-return-state-01\n"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.state"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "non-HTTPS URL",
+   "inputPatch": {
+    "return": {
+     "url": "http://seller.example/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "protocol-relative URL",
+   "inputPatch": {
+    "return": {
+     "url": "//seller.example/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "query URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done?next=1",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "fragment URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/checkout/done#next",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "wildcard URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/*",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "credentials URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://user:pass@seller.example/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "empty username URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://@seller.example/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "uppercase host URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://SELLER.example/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "noncanonical origin without slash",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "default port URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example:443/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "invalid port URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example:65536/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "dot path URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/a/../done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "encoded dot path URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/a/%2e%2E/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "backslash URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/a\\done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "whitespace URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/a b",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "encoded host URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://%73eller.example/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "numeric shorthand host URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://127.1/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "invalid numeric host URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.123/done",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "overlong URL",
+   "inputPatch": {
+    "return": {
+     "url": "https://seller.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "state": "synthetic-return-state-01"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "return.url"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "only one licence per request",
+   "inputPatch": {
+    "licenceCount": 2
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "licenceCount"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "missing product",
+   "inputRemove": [
+    "productRef"
+   ],
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "productRef"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "explicit licenceCount 1 is sent",
+   "inputPatch": {
+    "licenceCount": 1
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9",
+    "sentLicenceCount": 1
+   }
+  },
+  {
+   "name": "seven-digit fractional validity (.NET round-trip format) is accepted",
+   "inputPatch": {
+    "validity": {
+     "validFrom": "2027-03-01T00:00:00.0000000Z",
+     "validUntil": "2028-03-01T00:00:00.123456789Z"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "long email local part is left to the server",
+   "inputPatch": {
+    "buyer": {
+     "organizationName": "Example Buyer Ltd",
+     "contactEmail": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "validity ending within clock skew is left to the server",
+   "inputPatch": {
+    "validity": {
+     "validFrom": "2026-01-01T00:00:00Z",
+     "validUntil": "2027-03-01T11:59:00Z"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "renamed quantity field",
+   "inputPatch": {
+    "quantity": 1
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "quantity"
+    ],
+    "errorCodes": [
+     "field_renamed"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "boolean licenceCount is not a number",
+   "inputPatch": {
+    "licenceCount": true
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "licenceCount"
+    ],
+    "errorCodes": [
+     "invalid_type"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "licenceCount 2.0 is the number 2",
+   "inputPatch": {
+    "licenceCount": 2.0
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "licenceCount"
+    ],
+    "errorCodes": [
+     "licence_count_not_supported"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "null licenceCount",
+   "inputPatch": {
+    "licenceCount": null
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "licenceCount"
+    ],
+    "errorCodes": [
+     "invalid_type"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "null buyer",
+   "inputPatch": {
+    "buyer": null
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "buyer"
+    ],
+    "errorCodes": [
+     "invalid_type"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "year 0000 validFrom is left to the server",
+   "inputPatch": {
+    "validity": {
+     "validFrom": "0000-01-01T00:00:00Z",
+     "validUntil": "2028-03-01T00:00:00Z"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "T24:00:00 rolls over to the next day",
+   "inputPatch": {
+    "validity": {
+     "validFrom": "2027-03-01T00:00:00Z",
+     "validUntil": "2028-02-29T24:00:00Z"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "T24:30 is not a time",
+   "inputPatch": {
+    "validity": {
+     "validFrom": "2027-03-01T00:00:00Z",
+     "validUntil": "2028-02-29T24:30:00Z"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "validity.validUntil"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "name length counts UTF-16 code units",
+   "inputPatch": {
+    "buyer": {
+     "organizationName": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+     "contactEmail": "buyer@example.com"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "buyer.organizationName"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "byte order mark is whitespace in an email",
+   "inputPatch": {
+    "buyer": {
+     "organizationName": "Example Buyer Ltd",
+     "contactEmail": "buyer\ufeff@example.com"
+    }
+   },
+   "expected": {
+    "outcome": "invalid",
+    "errorFields": [
+     "buyer.contactEmail"
+    ],
+    "errorCodes": [
+     "invalid_format"
+    ],
+    "requestSent": false
+   }
+  },
+  {
+   "name": "information separator is not whitespace in an email",
+   "inputPatch": {
+    "buyer": {
+     "organizationName": "Example Buyer Ltd",
+     "contactEmail": "buyer\u001c@example.com"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  },
+  {
+   "name": "lone surrogate in a name counts as one code unit",
+   "inputPatch": {
+    "buyer": {
+     "organizationName": "Acme\ud800",
+     "contactEmail": "buyer@example.com"
+    }
+   },
+   "response": {
+    "status": 201
+   },
+   "expected": {
+    "outcome": "created",
+    "requestId": "lreq_7Hc2mPq9"
+   }
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+# Changelog — @licenchain/cloudflare
+
+## 0.1.0-rc.1 (release candidate)
+
+- `withLicence` (Workers) and `licencePagesMiddleware` (Pages Functions): your IAM resolves the caller and trusted
+  expectation; the handler runs only for an `allowed` licence; denial (403), unavailability and misconfiguration (503)
+  and missing identity (401) fail closed; licence-gated responses are never publicly cacheable.
+- `licenceIssuedWebhook`: the SDK's durable-accept `licence.issued` handler with Worker secret bindings and rotation.
+- `licenChainClientFromEnv`. Tested in workerd through Miniflare.

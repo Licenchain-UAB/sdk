@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "licenchain-aws-lambda"
+version = "0.1.0rc1"
+description = "AWS Lambda (API Gateway v2 / Function URL) adapter for licenchain-sdk: licence-protected handlers and the signed licence.issued receiver."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = ["licenchain-sdk==0.1.0rc1"]
+classifiers = ["License :: OSI Approved :: MIT License", "Programming Language :: Python :: 3", "Typing :: Typed"]
+
+[project.urls]
+Documentation = "https://developers.licenchain.io/api/docs/sdk/"
+Repository = "https://github.com/Licenchain-UAB/sdk"
+
+[project.optional-dependencies]
+fastapi = ["fastapi>=0.110", "anyio>=4.2"]
+test = ["pytest>=8", "fastapi>=0.110", "anyio>=4.2", "httpx>=0.27"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

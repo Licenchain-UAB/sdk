@@ -1,0 +1,979 @@
+{
+ "description": "Shared Verify vectors (POST /api/integrations/v1/licenses/verify). Each SDK builds a stub transport from `response` (or `transport`), calls verify with `input` merged over `defaults.input`, and asserts `expected`. `response.bodyPatch` is merged into `defaults.okBody` (a null value sets null); `response.bodyRemove` deletes fields. `response.raw` sends that exact text. All identifiers are synthetic. Extra response fields are tolerated on purpose (Environments > Versioning: parse tolerantly), although the OpenAPI schema says additionalProperties: false.",
+ "contractSha256": "be1efbd6c36d40f5e048d75d72fa5f55e5992097f141fb57d02d9665138ff41a",
+ "defaults": {
+  "now": "2027-03-01T12:00:00.000Z",
+  "input": {
+   "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+   "expect": {
+    "marketplaceId": "698ad784db903867111a8a87",
+    "productRef": "example-workspace-pro"
+   }
+  },
+  "okBody": {
+   "schemaVersion": "1.0",
+   "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+   "issued": true,
+   "valid": true,
+   "status": "active",
+   "reason": null,
+   "assetId": "example-workspace-pro",
+   "transactionId": "6afad2b2dea727b4a2002a76",
+   "marketplaceId": "698ad784db903867111a8a87",
+   "checkedAt": "2027-03-01T11:59:59.000Z",
+   "validFrom": "2027-01-01T00:00:00.000Z",
+   "validUntil": "2028-01-01T00:00:00.000Z",
+   "revision": 3,
+   "productRef": "example-workspace-pro",
+   "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192a3b",
+   "licenceHolderId": "org_65f1a2b3c4d5e6f708192a3b"
+  }
+ },
+ "cases": [
+  {
+   "name": "active licence for the expected marketplace and product",
+   "response": {
+    "status": 200
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "uppercase contract address is canonicalised before sending",
+   "input": {
+    "licenceKey": "11155111:0x0C4022C08F664516CB7892B097763DDBB92ED1CF:36"
+   },
+   "response": {
+    "status": 200
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active",
+    "sentLicenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36"
+   }
+  },
+  {
+   "name": "open-ended validity (null dates) is active",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validFrom": null,
+     "validUntil": null
+    }
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "trusted buyer organization matches",
+   "input": {
+    "expect": {
+     "marketplaceId": "698ad784db903867111a8a87",
+     "productRef": "example-workspace-pro",
+     "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192a3b"
+    }
+   },
+   "response": {
+    "status": 200
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "unknown extra response field is tolerated (additive change)",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "newOptionalField": "x"
+    }
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "malformed licence key is denied without a request",
+   "input": {
+    "licenceKey": "not-a-licence-key"
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "invalid_licence_key",
+    "requestSent": false
+   }
+  },
+  {
+   "name": "token id above uint256 is denied without a request",
+   "input": {
+    "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:115792089237316195423570985008687907853269984665640564039457584007913129639936"
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "invalid_licence_key",
+    "requestSent": false
+   }
+  },
+  {
+   "name": "404 licence_not_found is a definitive denial",
+   "response": {
+    "status": 404,
+    "json": {
+     "error": "licence_not_found"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "licence_not_found"
+   }
+  },
+  {
+   "name": "400 invalid_licence_key from the server is a denial",
+   "response": {
+    "status": 400,
+    "json": {
+     "error": "invalid_licence_key"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "invalid_licence_key"
+   }
+  },
+  {
+   "name": "expired status",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "valid": false,
+     "status": "expired",
+     "reason": "validity_period_ended",
+     "validUntil": "2027-02-01T00:00:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "expired"
+   }
+  },
+  {
+   "name": "not yet valid status",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "valid": false,
+     "status": "not_yet_valid"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "not_yet_valid"
+   }
+  },
+  {
+   "name": "suspended",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "valid": false,
+     "status": "suspended"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "suspended"
+   }
+  },
+  {
+   "name": "revoked",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "valid": false,
+     "status": "revoked"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "revoked"
+   }
+  },
+  {
+   "name": "unverified (backend shape: revision and dates null)",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "valid": false,
+     "status": "unverified",
+     "reason": "revision_missing",
+     "validFrom": null,
+     "validUntil": null,
+     "revision": null
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "unverified"
+   }
+  },
+  {
+   "name": "unknown future status is denied",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "grace_period"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "status_unknown"
+   }
+  },
+  {
+   "name": "valid false with status active is denied",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "valid": false
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "not_valid"
+   }
+  },
+  {
+   "name": "issued false is denied",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "issued": false
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "not_issued"
+   }
+  },
+  {
+   "name": "validUntil already passed despite valid true",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validUntil": "2027-03-01T11:00:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "expired"
+   }
+  },
+  {
+   "name": "boundary: validUntil equal to now is expired",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validUntil": "2027-03-01T12:00:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "expired"
+   }
+  },
+  {
+   "name": "validFrom in the future despite valid true",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validFrom": "2027-04-01T00:00:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "not_yet_valid"
+   }
+  },
+  {
+   "name": "other marketplace",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "marketplaceId": "698ad784db903867111a8a88"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "marketplace_mismatch"
+   }
+  },
+  {
+   "name": "other product",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "productRef": "example-other-product",
+     "assetId": "example-other-product"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "product_mismatch"
+   }
+  },
+  {
+   "name": "other buyer organization (tenant)",
+   "input": {
+    "expect": {
+     "marketplaceId": "698ad784db903867111a8a87",
+     "productRef": "example-workspace-pro",
+     "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192aff"
+    }
+   },
+   "response": {
+    "status": 200
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "buyer_organization_mismatch"
+   }
+  },
+  {
+   "name": "expected buyer organization missing from a legacy licence",
+   "input": {
+    "expect": {
+     "marketplaceId": "698ad784db903867111a8a87",
+     "productRef": "example-workspace-pro",
+     "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192a3b"
+    }
+   },
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "buyerOrganizationId": null
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "evidence_missing",
+    "field": "buyerOrganizationId"
+   }
+  },
+  {
+   "name": "boundary: validFrom equal to now is active",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validFrom": "2027-03-01T12:00:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "boundary: checkedAt exactly 120 s old is fresh",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T11:58:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "boundary: checkedAt 121 s old is stale",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T11:57:59.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "stale_response"
+   }
+  },
+  {
+   "name": "boundary: checkedAt exactly 60 s ahead is accepted",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T12:01:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "checkedAt with an explicit offset",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T13:59:59+02:00"
+    }
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "asset-only expectation with another asset",
+   "input": {
+    "expect": {
+     "marketplaceId": "698ad784db903867111a8a87",
+     "assetId": "example-workspace-pro"
+    }
+   },
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "assetId": "example-other-asset"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "asset_mismatch"
+   }
+  },
+  {
+   "name": "other licence holder",
+   "input": {
+    "expect": {
+     "marketplaceId": "698ad784db903867111a8a87",
+     "productRef": "example-workspace-pro",
+     "licenceHolderId": "org_65f1a2b3c4d5e6f708192aff"
+    }
+   },
+   "response": {
+    "status": 200
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "licence_holder_mismatch"
+   }
+  },
+  {
+   "name": "status active with revision missing",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "revision": null
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "evidence_missing",
+    "field": "revision"
+   }
+  },
+  {
+   "name": "valid is the string true (not a literal boolean)",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "valid": "true"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "valid is 1",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "valid": 1
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "required field missing",
+   "response": {
+    "status": 200,
+    "bodyRemove": [
+     "valid"
+    ]
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "JSON array body",
+   "response": {
+    "status": 200,
+    "raw": "[]"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "JSON null body",
+   "response": {
+    "status": 200,
+    "raw": "null"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "HTML login page with 200",
+   "response": {
+    "status": 200,
+    "headers": {
+     "content-type": "text/html"
+    },
+    "raw": "<html><body>Sign in</body></html>"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "unsupported schema version",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "schemaVersion": "2.0"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "schema_version_unsupported"
+   }
+  },
+  {
+   "name": "response about a different licence",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:37"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "response_mismatch"
+   }
+  },
+  {
+   "name": "stale checkedAt (replayed or cached upstream)",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T11:50:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "stale_response"
+   }
+  },
+  {
+   "name": "checkedAt too far in the future (clock skew)",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T12:05:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "stale_response"
+   }
+  },
+  {
+   "name": "unparseable validUntil",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validUntil": "next year"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "impossible calendar date (February 30)",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validUntil": "2028-02-30T00:00:00.000Z"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "hour 24 is not rolled over",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validUntil": "2027-12-31T24:00:00Z"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "unknown offset -00:00 is rejected",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T11:59:59-00:00"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "response licence key in another case is not the requested canonical key",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "licenceKey": "11155111:0x0C4022C08F664516CB7892B097763DDBB92ED1CF:36"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "response_mismatch"
+   }
+  },
+  {
+   "name": "401 unauthorized (credential refused)",
+   "response": {
+    "status": 401,
+    "json": {
+     "error": "unauthorized"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "unauthorized",
+    "onUnauthorizedCalled": true
+   }
+  },
+  {
+   "name": "404 not_found means verification is disabled here",
+   "response": {
+    "status": 404,
+    "json": {
+     "error": "not_found"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "verification_disabled"
+   }
+  },
+  {
+   "name": "404 without JSON body (infrastructure)",
+   "response": {
+    "status": 404,
+    "raw": "Not Found"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "http_error",
+    "httpStatus": 404
+   }
+  },
+  {
+   "name": "400 invalid_body is a client defect",
+   "response": {
+    "status": 400,
+    "json": {
+     "error": "invalid_body"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "invalid_request"
+   }
+  },
+  {
+   "name": "413 payload_too_large",
+   "response": {
+    "status": 413,
+    "json": {
+     "error": "payload_too_large"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "payload_too_large"
+   }
+  },
+  {
+   "name": "429 rate_limited with Retry-After",
+   "response": {
+    "status": 429,
+    "headers": {
+     "retry-after": "17"
+    },
+    "json": {
+     "error": "rate_limited"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "rate_limited",
+    "retryAfterSeconds": 17
+   }
+  },
+  {
+   "name": "503 verification_unavailable",
+   "response": {
+    "status": 503,
+    "json": {
+     "error": "verification_unavailable"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "verification_unavailable"
+   }
+  },
+  {
+   "name": "503 verification_not_configured",
+   "response": {
+    "status": 503,
+    "json": {
+     "error": "verification_not_configured"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "verification_unavailable"
+   }
+  },
+  {
+   "name": "502 from a load balancer without JSON",
+   "response": {
+    "status": 502,
+    "raw": "Bad Gateway"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "http_error",
+    "httpStatus": 502
+   }
+  },
+  {
+   "name": "redirect is never followed (the key must not leave the origin)",
+   "response": {
+    "status": 302,
+    "headers": {
+     "location": "https://attacker.example/verify"
+    },
+    "raw": ""
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "redirect"
+   }
+  },
+  {
+   "name": "oversized response body",
+   "response": {
+    "status": 200,
+    "oversize": true
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "response_too_large"
+   }
+  },
+  {
+   "name": "timeout",
+   "transport": "timeout",
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "timeout"
+   }
+  },
+  {
+   "name": "network failure",
+   "transport": "network",
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "network_error"
+   }
+  },
+  {
+   "name": "credential provider failure",
+   "transport": "credential_error",
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "credential_unavailable",
+    "requestSent": false
+   }
+  },
+  {
+   "name": "revision above the safe integer range is malformed",
+   "response": {
+    "status": 200,
+    "raw": "{\"schemaVersion\":\"1.0\",\"licenceKey\":\"11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36\",\"issued\":true,\"valid\":true,\"status\":\"active\",\"reason\":null,\"assetId\":\"example-workspace-pro\",\"transactionId\":\"6afad2b2dea727b4a2002a76\",\"marketplaceId\":\"698ad784db903867111a8a87\",\"checkedAt\":\"2027-03-01T11:59:59.000Z\",\"validFrom\":\"2027-01-01T00:00:00.000Z\",\"validUntil\":\"2028-01-01T00:00:00.000Z\",\"revision\":1152921504606846976,\"productRef\":\"example-workspace-pro\",\"buyerOrganizationId\":\"org_65f1a2b3c4d5e6f708192a3b\",\"licenceHolderId\":\"org_65f1a2b3c4d5e6f708192a3b\"}"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "revision written as 3.0 is the number 3",
+   "response": {
+    "status": 200,
+    "raw": "{\"schemaVersion\":\"1.0\",\"licenceKey\":\"11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36\",\"issued\":true,\"valid\":true,\"status\":\"active\",\"reason\":null,\"assetId\":\"example-workspace-pro\",\"transactionId\":\"6afad2b2dea727b4a2002a76\",\"marketplaceId\":\"698ad784db903867111a8a87\",\"checkedAt\":\"2027-03-01T11:59:59.000Z\",\"validFrom\":\"2027-01-01T00:00:00.000Z\",\"validUntil\":\"2028-01-01T00:00:00.000Z\",\"revision\":3.0,\"productRef\":\"example-workspace-pro\",\"buyerOrganizationId\":\"org_65f1a2b3c4d5e6f708192a3b\",\"licenceHolderId\":\"org_65f1a2b3c4d5e6f708192a3b\"}"
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "non-JSON constant Infinity makes the body malformed",
+   "response": {
+    "status": 200,
+    "raw": "{\"schemaVersion\":\"1.0\",\"licenceKey\":\"11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36\",\"issued\":true,\"valid\":true,\"status\":\"active\",\"reason\":null,\"assetId\":\"example-workspace-pro\",\"transactionId\":\"6afad2b2dea727b4a2002a76\",\"marketplaceId\":\"698ad784db903867111a8a87\",\"checkedAt\":\"2027-03-01T11:59:59.000Z\",\"validFrom\":\"2027-01-01T00:00:00.000Z\",\"validUntil\":\"2028-01-01T00:00:00.000Z\",\"revision\":3,\"productRef\":\"example-workspace-pro\",\"buyerOrganizationId\":\"org_65f1a2b3c4d5e6f708192a3b\",\"licenceHolderId\":\"org_65f1a2b3c4d5e6f708192a3b\",\"x\":Infinity}"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "NaN constant makes the body malformed",
+   "response": {
+    "status": 200,
+    "raw": "{\"schemaVersion\":\"1.0\",\"licenceKey\":\"11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36\",\"issued\":true,\"valid\":true,\"status\":\"active\",\"reason\":null,\"assetId\":\"example-workspace-pro\",\"transactionId\":\"6afad2b2dea727b4a2002a76\",\"marketplaceId\":\"698ad784db903867111a8a87\",\"checkedAt\":\"2027-03-01T11:59:59.000Z\",\"validFrom\":\"2027-01-01T00:00:00.000Z\",\"validUntil\":\"2028-01-01T00:00:00.000Z\",\"revision\":3,\"productRef\":\"example-workspace-pro\",\"buyerOrganizationId\":\"org_65f1a2b3c4d5e6f708192a3b\",\"licenceHolderId\":\"org_65f1a2b3c4d5e6f708192a3b\",\"x\":NaN}"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "UTF-8 byte order mark before the body is ignored",
+   "response": {
+    "status": 200,
+    "raw": "﻿{\"schemaVersion\":\"1.0\",\"licenceKey\":\"11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36\",\"issued\":true,\"valid\":true,\"status\":\"active\",\"reason\":null,\"assetId\":\"example-workspace-pro\",\"transactionId\":\"6afad2b2dea727b4a2002a76\",\"marketplaceId\":\"698ad784db903867111a8a87\",\"checkedAt\":\"2027-03-01T11:59:59.000Z\",\"validFrom\":\"2027-01-01T00:00:00.000Z\",\"validUntil\":\"2028-01-01T00:00:00.000Z\",\"revision\":3,\"productRef\":\"example-workspace-pro\",\"buyerOrganizationId\":\"org_65f1a2b3c4d5e6f708192a3b\",\"licenceHolderId\":\"org_65f1a2b3c4d5e6f708192a3b\"}"
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "sub-millisecond validUntil precision is truncated (expired)",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validUntil": "2027-03-01T12:00:00.0005Z"
+    }
+   },
+   "expected": {
+    "outcome": "denied",
+    "reason": "expired"
+   }
+  },
+  {
+   "name": "one-digit fractional seconds are valid",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T11:59:59.5Z"
+    }
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "five-digit fractional seconds are valid",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validFrom": "2027-01-01T00:00:00.12345Z"
+    }
+   },
+   "expected": {
+    "outcome": "allowed",
+    "reason": "active"
+   }
+  },
+  {
+   "name": "offset minutes above 59 are malformed",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T13:59:59+01:99"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "year 0000 is malformed",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "validFrom": "0000-01-01T00:00:00Z"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  },
+  {
+   "name": "non-ASCII digit in the truncated fraction is malformed",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "checkedAt": "2027-03-01T11:59:59.000٥Z"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response"
+   }
+  }
+ ]
+}

@@ -1,0 +1,44 @@
+{
+  "name": "@licenchain/node",
+  "version": "0.1.0-rc.1",
+  "description": "Node.js adapter for @licenchain/sdk: Connect/Express-style licence middleware and a node:http licence.issued receiver.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Licenchain-UAB/sdk.git",
+    "directory": "adapters/nodejs"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --test-reporter=spec test/*.test.ts"
+  },
+  "dependencies": {
+    "@licenchain/sdk": "0.1.0-rc.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "~6.0.3"
+  },
+  "homepage": "https://developers.licenchain.io/api/docs/sdk/",
+  "publishConfig": {
+    "access": "public"
+  }
+}

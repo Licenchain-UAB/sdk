@@ -1,0 +1,463 @@
+{
+ "description": "Shared Request Status vectors (contract 1.0). SIMULATED transport; synthetic data only.",
+ "defaults": {
+  "now": "2027-03-02T12:00:00Z",
+  "input": {
+   "requestId": "lreq_7Hc2mPq9",
+   "expectedExternalOrderId": "order-2027-0001"
+  },
+  "okBody": {
+   "requestId": "lreq_7Hc2mPq9",
+   "status": "pending_onboarding",
+   "createdAt": "2027-03-01T12:00:00Z",
+   "updatedAt": "2027-03-01T12:05:00Z",
+   "externalOrderRef": "order-2027-0001"
+  }
+ },
+ "cases": [
+  {
+   "name": "pending onboarding",
+   "response": {
+    "status": 200
+   },
+   "expected": {
+    "outcome": "found",
+    "status": "pending_onboarding"
+   }
+  },
+  {
+   "name": "pending issuance",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "pending_issuance"
+    }
+   },
+   "expected": {
+    "outcome": "found",
+    "status": "pending_issuance"
+   }
+  },
+  {
+   "name": "issued with a proven licence",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "issued",
+     "licence": {
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "chainId": 11155111,
+      "issuedAt": "2027-03-02T09:00:00.000Z"
+     }
+    }
+   },
+   "expected": {
+    "outcome": "found",
+    "status": "issued",
+    "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36"
+   }
+  },
+  {
+   "name": "failed",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "failed"
+    }
+   },
+   "expected": {
+    "outcome": "found",
+    "status": "failed"
+   }
+  },
+  {
+   "name": "order reference is optional when not expected",
+   "input": {
+    "expectedExternalOrderId": null
+   },
+   "response": {
+    "status": 200,
+    "bodyRemove": [
+     "externalOrderRef"
+    ]
+   },
+   "expected": {
+    "outcome": "found",
+    "status": "pending_onboarding"
+   }
+  },
+  {
+   "name": "missing order reference when one is expected",
+   "response": {
+    "status": 200,
+    "bodyRemove": [
+     "externalOrderRef"
+    ]
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "response_mismatch",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "status for another order",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "externalOrderRef": "order-other"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "response_mismatch",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "status for another request",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "requestId": "lreq_Other"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "response_mismatch",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "issued without a licence is not trusted",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "issued"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "licence on a pending request is not trusted",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "licence": {
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "chainId": 11155111,
+      "issuedAt": "2027-03-02T09:00:00.000Z"
+     }
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "licence chain differs from the key",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "issued",
+     "licence": {
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "chainId": 1,
+      "issuedAt": "2027-03-02T09:00:00.000Z"
+     }
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "non-canonical licence key",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "issued",
+     "licence": {
+      "licenceKey": "11155111:0x0C4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "chainId": 11155111,
+      "issuedAt": "2027-03-02T09:00:00.000Z"
+     }
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "unknown status value",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "issuing"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "unexpected field",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "malformed timestamp",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "updatedAt": "yesterday"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "not found for this Seller",
+   "response": {
+    "status": 404,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/request_not_found",
+     "title": "t",
+     "status": 404,
+     "code": "request_not_found",
+     "detail": "d",
+     "traceId": "trace-synthetic-2"
+    }
+   },
+   "expected": {
+    "outcome": "not_found"
+   }
+  },
+  {
+   "name": "unauthenticated",
+   "response": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/problem+json",
+     "WWW-Authenticate": "Bearer"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/unauthenticated",
+     "title": "t",
+     "status": 401,
+     "code": "unauthenticated",
+     "detail": "d",
+     "traceId": "trace-synthetic-2"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "unauthorized",
+    "httpStatus": 401,
+    "onUnauthorizedCalled": true
+   }
+  },
+  {
+   "name": "marketplace inactive",
+   "response": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/problem+json"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/forbidden",
+     "title": "t",
+     "status": 403,
+     "code": "forbidden",
+     "detail": "d",
+     "traceId": "trace-synthetic-2"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "forbidden",
+    "httpStatus": 403
+   }
+  },
+  {
+   "name": "rate limited",
+   "response": {
+    "status": 429,
+    "headers": {
+     "content-type": "application/problem+json",
+     "Retry-After": "5"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/rate_limited",
+     "title": "t",
+     "status": 429,
+     "code": "rate_limited",
+     "detail": "d",
+     "traceId": "trace-synthetic-2"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "rate_limited",
+    "httpStatus": 429,
+    "retryAfterSeconds": 5
+   }
+  },
+  {
+   "name": "service unavailable",
+   "response": {
+    "status": 503,
+    "headers": {
+     "content-type": "application/problem+json",
+     "Retry-After": "20"
+    },
+    "json": {
+     "type": "https://docs.licenchain.io/problems/service_unavailable",
+     "title": "t",
+     "status": 503,
+     "code": "service_unavailable",
+     "detail": "d",
+     "traceId": "trace-synthetic-2"
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "service_unavailable",
+    "httpStatus": 503,
+    "retryAfterSeconds": 20
+   }
+  },
+  {
+   "name": "404 without the contract code",
+   "response": {
+    "status": 404,
+    "raw": "<html>not here</html>"
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "http_error",
+    "httpStatus": 404
+   }
+  },
+  {
+   "name": "timeout",
+   "transport": "timeout",
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "timeout"
+   }
+  },
+  {
+   "name": "credential provider failure sends nothing",
+   "transport": "credential_error",
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "credential_unavailable",
+    "requestSent": false
+   }
+  },
+  {
+   "name": "null order reference is not an absent one",
+   "input": {
+    "expectedExternalOrderId": null
+   },
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "externalOrderRef": null
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "chainId written as a float is the same number",
+   "response": {
+    "status": 200,
+    "raw": "{\"requestId\":\"lreq_7Hc2mPq9\",\"status\":\"issued\",\"createdAt\":\"2027-03-01T12:00:00Z\",\"updatedAt\":\"2027-03-01T12:05:00Z\",\"externalOrderRef\":\"order-2027-0001\",\"licence\":{\"licenceKey\":\"11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36\",\"chainId\":11155111.0,\"issuedAt\":\"2027-03-02T09:00:00.000Z\"}}"
+   },
+   "expected": {
+    "outcome": "found",
+    "status": "issued",
+    "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36"
+   }
+  },
+  {
+   "name": "boolean chainId is not a number",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": "issued",
+     "licence": {
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "chainId": true,
+      "issuedAt": "2027-03-02T09:00:00.000Z"
+     }
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "status as a list",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": []
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  },
+  {
+   "name": "status as an object",
+   "response": {
+    "status": 200,
+    "bodyPatch": {
+     "status": {}
+    }
+   },
+   "expected": {
+    "outcome": "unavailable",
+    "reason": "malformed_response",
+    "httpStatus": 200
+   }
+  }
+ ]
+}

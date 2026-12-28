@@ -1,0 +1,44 @@
+{
+  "name": "@licenchain/aws-lambda",
+  "version": "0.1.0-rc.1",
+  "description": "AWS Lambda (API Gateway v2 / Function URL) adapter for @licenchain/sdk: licence-protected handlers, the signed licence.issued receiver and cached secrets.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Licenchain-UAB/sdk.git",
+    "directory": "adapters/aws-lambda/typescript"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --test-reporter=spec test/*.test.ts"
+  },
+  "dependencies": {
+    "@licenchain/sdk": "0.1.0-rc.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "~6.0.3"
+  },
+  "homepage": "https://developers.licenchain.io/api/docs/sdk/",
+  "publishConfig": {
+    "access": "public"
+  }
+}

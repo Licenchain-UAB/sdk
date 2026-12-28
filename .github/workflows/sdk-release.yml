@@ -1,0 +1,232 @@
+name: SDK release preparation
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/sdk-release.yml'
+      - 'scripts/**'
+      - '**/package.json'
+      - '**/pyproject.toml'
+      - '**/LICENSE'
+      - 'package-lock.json'
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact SHA to build
+        required: true
+      version:
+        description: Exact npm version (required for publish)
+        required: false
+      channel:
+        description: Release channel
+        type: choice
+        options: [stable, rc]
+        default: stable
+      publish:
+        description: Publish to npm and PyPI after release approval (default is artifact rehearsal)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-release-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  EXPECTED_SHA: ${{ inputs.expected_commit || github.event.pull_request.head.sha }}
+  RELEASE_VERSION: ${{ inputs.version }}
+  SDK_RELEASE_CHANNEL: ${{ inputs.channel || 'stable' }}
+  SDK_RC_APPROVED: ${{ vars.SDK_RC_APPROVED }}
+  SDK_PUBLIC_REPOSITORY: ${{ vars.SDK_PUBLIC_REPOSITORY }}
+  SDK_APPROVED_COMMIT: ${{ vars.SDK_APPROVED_COMMIT }}
+  SDK_PUBLISH_ENABLED: ${{ vars.SDK_PUBLISH_ENABLED }}
+  SOURCE_DATE_EPOCH: '1798329600'
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      # Trusted workflow evaluates all publication prerequisites BEFORE checking out or executing any input ref.
+      - name: Refuse unsafe publish request before checkout
+        if: >-
+          github.event_name == 'workflow_dispatch' && inputs.publish == true &&
+          !(github.ref == 'refs/heads/main' && inputs.expected_commit == github.sha &&
+            inputs.expected_commit == vars.SDK_APPROVED_COMMIT && vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') &&
+            github.repository == vars.SDK_PUBLIC_REPOSITORY && github.repository_owner == 'Licenchain-UAB' &&
+            github.event.repository.private == false)
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.publish == true && github.sha || env.EXPECTED_SHA }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 24}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: '3.12'}
+      - name: Prove a PR cannot pass the publishing gate
+        if: github.event_name == 'pull_request'
+        run: if node scripts/check-public-release.mjs; then exit 1; fi
+      - name: Gate publication before building
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: node scripts/check-public-release.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build && npm run typecheck && npm test
+      - run: node scripts/check-contract.mjs && node scripts/scan-secrets.mjs
+      - run: npm audit --omit=dev --audit-level=high
+      - run: python -m pip install build 'setuptools>=69' wheel
+      - name: Check packages and reproducibility
+        run: |
+          MODE=$(node -p "require('./sdk/typescript/package.json').private ? '' : require('./sdk/typescript/package.json').version.includes('-rc.') ? '--public-rc' : '--public'")
+          node scripts/release-check.mjs --require-python $MODE
+      - name: Pack exact artifacts and audit bytes
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdk-artifacts/npm" "$RUNNER_TEMP/sdk-artifacts/python"
+          npm pack --workspaces --pack-destination "$RUNNER_TEMP/sdk-artifacts/npm"
+          for dir in sdk/python adapters/aws-lambda/python adapters/mcp/python; do
+            python -m build --wheel --no-isolation --outdir "$RUNNER_TEMP/sdk-artifacts/python" "$dir"
+          done
+          python scripts/audit-release-artifacts.py "$RUNNER_TEMP/sdk-artifacts"
+          (cd "$RUNNER_TEMP/sdk-artifacts"; sha256sum npm/*.tgz python/*.whl > SHA256SUMS)
+      - name: Install and import all prepared packages in isolated consumers
+        run: |
+          mkdir "$RUNNER_TEMP/npm-smoke"
+          cd "$RUNNER_TEMP/npm-smoke"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --offline --no-audit --no-fund "$RUNNER_TEMP"/sdk-artifacts/npm/*.tgz
+          node --input-type=module -e "for (const n of ['sdk','cloudflare','node','aws-lambda','mcp']) await import('@licenchain/'+n)"
+          python -m venv "$RUNNER_TEMP/python-smoke"
+          "$RUNNER_TEMP/python-smoke/bin/pip" install "$RUNNER_TEMP"/sdk-artifacts/python/*.whl
+          "$RUNNER_TEMP/python-smoke/bin/python" -c 'import licenchain, licenchain_aws_lambda, licenchain_mcp'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sdk-artifacts-${{ env.EXPECTED_SHA }}
+          path: ${{ runner.temp }}/sdk-artifacts
+          if-no-files-found: error
+
+  publish-npm:
+    needs: prepare
+    # Job condition is evaluated by Actions before any checkout or OIDC-enabled runner starts.
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true &&
+      inputs.expected_commit == github.sha && inputs.expected_commit == vars.SDK_APPROVED_COMMIT &&
+      vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
+      github.repository_owner == 'Licenchain-UAB' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    environment: sdk-npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sdk-artifacts-${{ env.EXPECTED_SHA }}
+          path: artifact
+      - run: cd artifact && sha256sum -c SHA256SUMS
+      - name: Publish only new versions (Trusted Publishing; no registry secret)
+        run: |
+          npm install -g npm@11.21.3
+          node -e "let [a,b]=require('child_process').execFileSync('npm',['--version'],{encoding:'utf8'}).trim().split('.').map(Number); if (a<11 || (a===11 && b<21) || (a===12 && b<2)) process.exit(1)"
+          tag=latest
+          if [ "$SDK_RELEASE_CHANNEL" = rc ]; then tag=rc; fi
+          for name in sdk cloudflare node aws-lambda mcp; do
+            file="artifact/npm/licenchain-$name-$RELEASE_VERSION.tgz"
+            result=$(node scripts/registry-existing.mjs npm "@licenchain/$name" "$RELEASE_VERSION" "$file")
+            if [ "$result" = same ]; then continue; fi
+            test "$result" = missing
+            npm publish "$file" --access public --provenance --tag "$tag"
+            test "$(node scripts/registry-existing.mjs npm "@licenchain/$name" "$RELEASE_VERSION" "$file")" = same
+          done
+
+  publish-pypi:
+    needs: prepare
+    # Job condition is evaluated by Actions before any checkout or OIDC-enabled runner starts.
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true &&
+      inputs.expected_commit == github.sha && inputs.expected_commit == vars.SDK_APPROVED_COMMIT &&
+      vars.SDK_PUBLISH_ENABLED == 'true' && (inputs.channel != 'rc' || vars.SDK_RC_APPROVED == 'true') && github.repository == vars.SDK_PUBLIC_REPOSITORY &&
+      github.repository_owner == 'Licenchain-UAB' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    environment: sdk-pypi-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 24}
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && node scripts/check-public-release.mjs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sdk-artifacts-${{ env.EXPECTED_SHA }}
+          path: artifact
+      - run: cd artifact && sha256sum -c SHA256SUMS
+      - id: select
+        run: |
+          PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
+          mkdir core adapters
+          for name in licenchain-sdk licenchain-aws-lambda licenchain-mcp; do
+            file="artifact/python/$(echo "$name" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
+            result=$(node scripts/registry-existing.mjs pypi "$name" "$PY_RELEASE_VERSION" "$file")
+            if [ "$result" = same ]; then continue; fi
+            test "$result" = missing
+            if [ "$name" = licenchain-sdk ]; then cp "$file" core/; else cp "$file" adapters/; fi
+          done
+          echo "core=$(find core -name '*.whl' -print -quit | grep -q . && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+          echo "adapters=$(find adapters -name '*.whl' -print -quit | grep -q . && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        if: steps.select.outputs.core == 'yes'
+        with: {packages-dir: core/}
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        if: steps.select.outputs.adapters == 'yes'
+        with: {packages-dir: adapters/}
+      - name: Verify published wheel bytes
+        run: |
+          PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
+          for name in licenchain-sdk licenchain-aws-lambda licenchain-mcp; do
+            file="artifact/python/$(echo "$name" | tr '-' '_')-$PY_RELEASE_VERSION-py3-none-any.whl"
+            test "$(node scripts/registry-existing.mjs pypi "$name" "$PY_RELEASE_VERSION" "$file")" = same
+          done
+
+  registry-smoke:
+    needs: [publish-npm, publish-pypi]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 24}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: '3.12'}
+      - name: Install and import published npm packages
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir npm-public-smoke && cd npm-public-smoke
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund @licenchain/sdk@"$RELEASE_VERSION" @licenchain/cloudflare@"$RELEASE_VERSION" @licenchain/node@"$RELEASE_VERSION" @licenchain/aws-lambda@"$RELEASE_VERSION" @licenchain/mcp@"$RELEASE_VERSION"
+          node --input-type=module -e "for (const n of ['sdk','cloudflare','node','aws-lambda','mcp']) await import('@licenchain/'+n)"
+          if [ "$SDK_RELEASE_CHANNEL" = rc ]; then
+            for name in sdk cloudflare node aws-lambda mcp; do
+              test "$(npm view @licenchain/$name dist-tags.rc)" = "$RELEASE_VERSION"
+              test "$(npm view @licenchain/$name dist-tags.latest)" != "$RELEASE_VERSION"
+            done
+          fi
+      - name: Install and import published Python wheels
+        run: |
+          PY_RELEASE_VERSION="${RELEASE_VERSION/-rc./rc}"
+          python -m venv "$RUNNER_TEMP/python-public-smoke"
+          "$RUNNER_TEMP/python-public-smoke/bin/pip" install --index-url https://pypi.org/simple "licenchain-sdk==$PY_RELEASE_VERSION" "licenchain-aws-lambda==$PY_RELEASE_VERSION" "licenchain-mcp==$PY_RELEASE_VERSION"
+          "$RUNNER_TEMP/python-public-smoke/bin/python" -c 'import licenchain, licenchain_aws_lambda, licenchain_mcp'

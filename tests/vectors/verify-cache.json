@@ -1,0 +1,543 @@
+{
+ "description": "Shared opt-in Verify cache scenarios. 'at' is seconds after defaults.now; a step without 'response' must not call LicenChain. SIMULATED transport; synthetic data.",
+ "defaults": {
+  "now": "2027-03-01T12:00:00.000Z",
+  "okBody": {
+   "schemaVersion": "1.0",
+   "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+   "issued": true,
+   "valid": true,
+   "status": "active",
+   "reason": null,
+   "assetId": "example-workspace-pro",
+   "transactionId": "6afad2b2dea727b4a2002a76",
+   "marketplaceId": "698ad784db903867111a8a87",
+   "checkedAt": "2027-03-01T11:59:59.000Z",
+   "validFrom": "2027-01-01T00:00:00.000Z",
+   "validUntil": "2028-01-01T00:00:00.000Z",
+   "revision": 3,
+   "productRef": "example-workspace-pro",
+   "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192a3b",
+   "licenceHolderId": "org_65f1a2b3c4d5e6f708192a3b"
+  },
+  "options": {
+   "environment": "sandbox",
+   "positiveTtlSeconds": 60,
+   "negativeTtlSeconds": 10,
+   "maxEntries": 2
+  }
+ },
+ "scenarios": [
+  {
+   "name": "allowed results are reused within the positive TTL only",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 30,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": true
+     }
+    },
+    {
+     "at": 61,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "checkedAt": "2027-03-01T12:01:00Z"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "an allowed result is never reused past validUntil",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "validUntil": "2027-03-01T12:00:20Z"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 25,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "validUntil": "2027-03-01T12:00:20Z",
+       "checkedAt": "2027-03-01T12:00:24Z"
+      }
+     },
+     "expected": {
+      "outcome": "denied",
+      "reason": "expired",
+      "fromCache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "technical unavailability is never cached",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 503,
+      "json": {
+       "error": "verification_unavailable"
+      }
+     },
+     "expected": {
+      "outcome": "unavailable",
+      "reason": "verification_unavailable",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 1,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "checkedAt": "2027-03-01T12:00:00Z"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "business denials are reused within the short negative TTL only",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "status": "revoked",
+       "valid": false
+      }
+     },
+     "expected": {
+      "outcome": "denied",
+      "reason": "revoked",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 5,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "expected": {
+      "outcome": "denied",
+      "reason": "revoked",
+      "fromCache": true
+     }
+    },
+    {
+     "at": 11,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "checkedAt": "2027-03-01T12:00:10Z"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "entries are scoped by tenant",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 1,
+     "call": {
+      "tenant": "tenant-b",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "entries are scoped by the trusted expectation",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 1,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro",
+       "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192a3b"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "the oldest entry is evicted beyond maxEntries",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:37",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:37"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:38",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:38"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 1,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:38",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": true
+     }
+    },
+    {
+     "at": 1,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "a wall clock set backwards never extends an entry",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": -3600,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "status": "revoked",
+       "valid": false,
+       "checkedAt": "2027-03-01T10:59:59Z"
+      }
+     },
+     "expected": {
+      "outcome": "denied",
+      "reason": "revoked",
+      "fromCache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "the positive TTL counts from LicenChain's checkedAt",
+   "steps": [
+    {
+     "at": 0,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200,
+      "bodyPatch": {
+       "checkedAt": "2027-03-01T11:59:00Z"
+      }
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    },
+    {
+     "at": 1,
+     "call": {
+      "tenant": "tenant-a",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+       "marketplaceId": "698ad784db903867111a8a87",
+       "productRef": "example-workspace-pro"
+      }
+     },
+     "response": {
+      "status": 200
+     },
+     "expected": {
+      "outcome": "allowed",
+      "reason": "active",
+      "fromCache": false
+     }
+    }
+   ]
+  }
+ ]
+}

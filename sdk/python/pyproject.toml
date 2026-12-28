@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "licenchain-sdk"
+version = "0.1.0rc1"
+description = "Server-side LicenChain client: licence Verify, licensing requests, Request Status and signed licence.issued webhooks."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = []
+classifiers = ["License :: OSI Approved :: MIT License", "Programming Language :: Python :: 3", "Typing :: Typed"]
+
+[project.urls]
+Documentation = "https://developers.licenchain.io/api/docs/sdk/"
+Repository = "https://github.com/Licenchain-UAB/sdk"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+licenchain = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

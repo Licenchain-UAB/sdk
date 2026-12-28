@@ -1,0 +1,8 @@
+# Changelog — @licenchain/aws-lambda
+
+## 0.1.0-rc.1 (release candidate)
+
+- `withLicence`: API Gateway v2 / Function URL handler wrapper; runs only for an `allowed` licence your `authorize`
+  policy accepts (seats, roles); 401/403/503 fail closed; responses are `private, no-store`.
+- `licenceIssuedLambda`: signed `licence.issued` receiver (exact body, base64 aware) on the SDK's durable-accept handler.
+- `cachedSecret`: TTL-bounded secret provider for the SDK `apiKey` (failures never cached; `invalidate()` on 401).

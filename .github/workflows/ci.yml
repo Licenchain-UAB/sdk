@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      lockfile:
+        description: Generate package-lock.json as an artifact (local registry access is restricted)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/check-contract.mjs
+      - run: node --test scripts/check-contract.test.mjs
+      - run: node scripts/scan-secrets.mjs
+
+  typescript:
+    name: typescript (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ matrix.node }}' }
+      - id: present
+        run: echo "ts=$([ -f sdk/typescript/package.json ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - name: Install
+        if: steps.present.outputs.ts == 'yes'
+        run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - if: steps.present.outputs.ts == 'yes'
+        run: npm run build
+      - if: steps.present.outputs.ts == 'yes'
+        run: npm run typecheck
+      - if: steps.present.outputs.ts == 'yes'
+        run: npm test
+      - name: Type-check examples
+        if: steps.present.outputs.ts == 'yes' && hashFiles('examples/tsconfig.json') != ''
+        run: npx tsc -p examples/tsconfig.json
+      - name: Examples (local synthetic stub)
+        if: steps.present.outputs.ts == 'yes' && hashFiles('examples/run-all.mjs') != ''
+        run: node examples/run-all.mjs --python python3
+      - name: Pack (dry run, nothing is published)
+        if: steps.present.outputs.ts == 'yes'
+        run: npm pack --dry-run --workspaces
+      - name: Audit runtime dependencies
+        if: steps.present.outputs.ts == 'yes' && hashFiles('package-lock.json') != ''
+        run: npm audit --omit=dev --audit-level=high
+
+  python:
+    name: python (${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '${{ matrix.python }}' }
+      - name: Test every Python package
+        run: |
+          python -m pip install --upgrade pip
+          found=0
+          for dir in sdk/python adapters/aws-lambda/python adapters/mcp/python; do
+            if [ -f "$dir/pyproject.toml" ]; then
+              found=1
+              python -m pip install -e "$dir[test]"
+              python -m pytest -q "$dir/tests"
+            fi
+          done
+          echo "python packages tested: $found"
+
+  release-check:
+    name: release candidate check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: python -m pip install build "setuptools>=69" wheel
+      - name: Versions, private flags, tarball contents, reproducible packs and wheels (nothing is published)
+        run: |
+          MODE=$(node -p "require('./sdk/typescript/package.json').private ? '' : require('./sdk/typescript/package.json').version.includes('-rc.') ? '--public-rc' : '--public'")
+          node scripts/release-check.mjs --require-python $MODE
+
+  lockfile:
+    name: lockfile (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --package-lock-only --no-audit --no-fund
+      - uses: actions/upload-artifact@v4
+        with: { name: package-lock, path: package-lock.json }

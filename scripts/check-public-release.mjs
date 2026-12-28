@@ -1,0 +1,56 @@
+// Public release guard. This file authorizes nothing; checked only in explicit publish mode.
+import { readFileSync } from 'node:fs';
+import { validatePin, assertServingEvidence } from './check-contract.mjs';
+import { execFileSync } from 'node:child_process';
+const assert = (ok, reason) => { if (!ok) throw new Error(reason); };
+const json = file => JSON.parse(readFileSync(file, 'utf8'));
+const env = process.env;
+const repo = env.GITHUB_REPOSITORY;
+const sha = env.EXPECTED_SHA;
+const git = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
+assert(env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_REF === 'refs/heads/main', 'publish requires manual dispatch on main');
+assert(sha?.length === 40 && /^[a-f0-9]{40}$/.test(sha) && sha === git && sha === env.GITHUB_SHA && sha === env.SDK_APPROVED_COMMIT, 'exact approved commit required');
+assert(env.SDK_PUBLISH_ENABLED === 'true' && repo === env.SDK_PUBLIC_REPOSITORY && /^Licenchain-UAB\/[A-Za-z0-9._-]+$/i.test(repo ?? ''), 'public repository and owner release configuration required');
+const retrieve = async url => {
+  const res = await fetch(url, {redirect:'error', signal: AbortSignal.timeout(20000), headers: {'User-Agent':'licenchain-sdk-release'}});
+  assert(res.ok, `release probe failed: ${res.status}`);
+  return res.json();
+};
+const repository = await retrieve(`https://api.github.com/repos/${repo}`);
+assert(repository.private === false && repository.visibility === 'public' && repository.full_name === repo, 'actual repository must be public');
+const head = await retrieve(`https://api.github.com/repos/${repo}/commits/main`);
+assert(head.sha === sha, 'main advanced after release approval; stop');
+const channel = env.SDK_RELEASE_CHANNEL || "stable";
+assert(channel === "stable" || channel === "rc", "explicit supported release channel required");
+const root = json('package.json');
+for (const dir of root.workspaces) {
+  const pkg = json(`${dir}/package.json`);
+  assert(pkg.repository.url === `git+https://github.com/${repo}.git`, 'npm provenance repository mismatch');
+  const versionPattern = channel === 'rc' ? /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.[1-9]\d*$/ : /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+  assert(pkg.version === env.RELEASE_VERSION && versionPattern.test(pkg.version), 'release channel version mismatch');
+  assert(pkg.private !== true && pkg.license === 'MIT' && pkg.publishConfig?.access === 'public', 'public MIT package metadata required');
+}
+const pin = readFileSync('contract/openapi.json');
+const provenance = json('contract/PROVENANCE.json');
+const validated = validatePin(pin, provenance, {requireFormat2: true});
+// RC approval is explicit and distinct from stable business acceptance.
+if (channel === 'rc') {
+  assert(env.SDK_RC_APPROVED === 'true', 'explicit prerelease approval required');
+  assert(validated.contractFormat === 2, 'verified format-2 pin required');
+  console.log('RC release guards passed. Stable acceptance is not claimed.');
+  process.exit(0);
+}
+// Stable release: independently verified acceptance evidence is mandatory.
+const evidence = json('docs/RELEASE-GATE.json');
+assert(evidence.version === env.RELEASE_VERSION && evidence.contractFormat === 2 &&
+  evidence.contractSha256 === validated.fileSha256 && evidence.publicContractSha256 === validated.semanticSha256, 'verified format-2 pin and matching release evidence required');
+for (const environment of ['production', 'sandbox']) {
+  const expected = validated.builds.find(b => b.environment === environment);
+  assert(evidence[environment+'Build'] === expected.buildId &&
+    evidence[environment+'SourceContractSha256'] === expected.sourceContractSha256, 'release evidence must match exact build and private source hash');
+  await assertServingEvidence(expected);
+}
+assert(evidence.acceptedSdkCommit?.length === 40 && /^[a-f0-9]{40}$/.test(evidence.acceptedSdkCommit), 'exact accepted private SDK source required');
+for (const key of ['websiteRegression','workspaceRegression','realWebhookDelivery','contractPublication','snapshotReview','independentReview'])
+  assert(typeof evidence[key] === 'string' && /^[A-Za-z0-9._:/-]{8,180}$/.test(evidence[key]) && !/pending|blocked|not.tested|simulated|placeholder|todo/i.test(evidence[key]), 'missing verified release receipt: '+key);
+console.log('Public release guards passed; registry and protected-environment checks still apply.');
