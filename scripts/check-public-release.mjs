@@ -52,6 +52,7 @@ const evidence = json('docs/RELEASE-GATE.json');
 assert(evidence.version === env.RELEASE_VERSION && evidence.contractFormat === 2 &&
   evidence.contractSha256 === validated.fileSha256 && evidence.publicContractSha256 === validated.semanticSha256, 'verified format-2 pin and matching release evidence required');
 const initialOwnerRelease = evidence.mode === 'initial-owner-release';
+const metadataOwnerPatch = evidence.mode === 'metadata-owner-patch';
 if (initialOwnerRelease) {
   assert(env.RELEASE_VERSION === '1.0.0' && env.SDK_STABLE_APPROVED_VERSION === env.RELEASE_VERSION,
     'initial stable release requires explicit owner approval for version 1.0.0');
@@ -59,6 +60,28 @@ if (initialOwnerRelease) {
     evidence.technicalReleaseReceipt === 'https://github.com/Licenchain-UAB/sdk/actions/runs/52349052361' &&
     evidence.customerIntegrationAcceptance === 'tracked-separately',
     'initial-release technical receipt and separate acceptance required');
+}
+if (metadataOwnerPatch) {
+  assert(env.RELEASE_VERSION === '1.0.1' && env.SDK_STABLE_APPROVED_VERSION === env.RELEASE_VERSION,
+    'metadata patch requires explicit owner approval for version 1.0.1');
+  assert(evidence.baseReleaseCommit === 'fc486d604226109a5a116493e627010834c018ce' &&
+    evidence.reviewedSourceCommit === '6a044e629616c40288114d2c85424e3d750d100b' &&
+    evidence.technicalReleaseReceipt === 'https://github.com/Licenchain-UAB/sdk/actions/runs/52351665196' &&
+    evidence.npmReleaseReceipt === 'https://github.com/Licenchain-UAB/Licenchain-dev/issues/837#issuecomment-8159680668' &&
+    evidence.customerIntegrationAcceptance === 'tracked-separately',
+    'metadata patch requires verified prior release and separately tracked customer acceptance');
+  // Require exact reviewed 1.0.1 package/source bytes. Only this narrow release-evidence/guard update may differ.
+  const reviewed = await retrieve(`/repos/${repo}/git/commits/${evidence.reviewedSourceCommit}`);
+  assert(reviewed.parents.length === 1 && reviewed.parents[0].sha === evidence.baseReleaseCommit,
+    'metadata patch must start at the verified 1.0.0 release');
+  const currentTree = await retrieve(`/repos/${repo}/git/trees/${head.commit.tree.sha}?recursive=1`);
+  const reviewedTree = await retrieve(`/repos/${repo}/git/trees/${reviewed.tree.sha}?recursive=1`);
+  const guardFiles = new Set(["AGENTS.md","docs/RELEASE.md","docs/RELEASE-GATE.json","scripts/check-public-release.mjs"]);
+  assert(!currentTree.truncated && !reviewedTree.truncated, 'complete release trees required');
+  const leaves = tree => tree.tree.filter(e => e.type !== 'tree' && !guardFiles.has(e.path))
+    .map(e => `${e.path}:${e.mode}:${e.type}:${e.sha}`).sort();
+  assert(JSON.stringify(leaves(currentTree)) === JSON.stringify(leaves(reviewedTree)),
+    'metadata-only patch must match the exact independently reviewed package source');
 }
 for (const environment of ['production', 'sandbox']) {
   const expected = validated.builds.find(b => b.environment === environment);
@@ -69,6 +92,10 @@ for (const environment of ['production', 'sandbox']) {
 }
 if (initialOwnerRelease) {
   console.log('Initial stable release approved against verified pinned contract; customer integration acceptance tracked separately.');
+  process.exit(0);
+}
+if (metadataOwnerPatch) {
+  console.log('Owner-approved metadata-only 1.0.1 patch; exact reviewed source and live contract checked. Customer integration acceptance tracked separately.');
   process.exit(0);
 }
 assert(evidence.acceptedSdkCommit?.length === 40 && /^[a-f0-9]{40}$/.test(evidence.acceptedSdkCommit), 'exact accepted private SDK source required');
