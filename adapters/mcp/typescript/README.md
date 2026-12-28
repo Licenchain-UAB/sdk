@@ -1,7 +1,7 @@
 # @licenchain/mcp (TypeScript)
 
 MCP server middleware for `@licenchain/sdk` and the official TypeScript MCP SDK. Structural types only: no runtime
-dependency on the MCP SDK. Release candidate `0.1.0-rc.1`.
+dependency on the MCP SDK. Version `1.0.0`.
 
 ```ts
 server.registerTool('impact_report', { inputSchema }, protectTool({

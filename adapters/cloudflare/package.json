@@ -1,6 +1,6 @@
 {
   "name": "@licenchain/cloudflare",
-  "version": "0.1.0-rc.1",
+  "version": "1.0.0",
   "description": "Cloudflare Workers and Pages adapter for @licenchain/sdk: licence-protected content and APIs, and the signed licence.issued receiver.",
   "license": "MIT",
   "type": "module",
@@ -31,7 +31,7 @@
     "test": "node --test --test-reporter=spec test/*.test.ts"
   },
   "dependencies": {
-    "@licenchain/sdk": "0.1.0-rc.1"
+    "@licenchain/sdk": "1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

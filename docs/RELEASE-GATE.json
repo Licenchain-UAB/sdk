@@ -1,0 +1,14 @@
+{
+  "version": "1.0.0",
+  "mode": "initial-owner-release",
+  "contractFormat": 2,
+  "contractSha256": "dd15f6b94d724533aacf22239ab87931f868dcbb19d71a22f6275c72804d3be9",
+  "publicContractSha256": "dd15f6b94d724533aacf22239ab87931f868dcbb19d71a22f6275c72804d3be9",
+  "productionBuild": "8cd046bb17fb373142992543c51f2c6017134632",
+  "productionSourceContractSha256": "d6ef4112b6f3652ad321aafb2586d772943873a5de6b2cb3fed7b4044c31b349",
+  "sandboxBuild": "d6d00b9990c66e4099cb58fcd510ca850623bd19",
+  "sandboxSourceContractSha256": "d6ef4112b6f3652ad321aafb2586d772943873a5de6b2cb3fed7b4044c31b349",
+  "reviewedSourceCommit": "d5ccfac7f46541fba936d377d47d3cf614dc21cc",
+  "technicalReleaseReceipt": "https://github.com/Licenchain-UAB/sdk/actions/runs/52349052361",
+  "customerIntegrationAcceptance": "tracked-separately"
+}

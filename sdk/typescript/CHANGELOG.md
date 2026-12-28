@@ -1,5 +1,9 @@
 # Changelog — @licenchain/sdk
 
+## 1.0.0
+
+- First official stable release. Public API and behavior unchanged from the release candidate; package versions and dependency pins aligned.
+
 ## 0.1.0-rc.1 (release candidate)
 
 - Verify (`POST /api/integrations/v1/licenses/verify`) with fail-closed evaluation: `allowed` / `denied` /

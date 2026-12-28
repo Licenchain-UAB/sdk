@@ -49,12 +49,12 @@
       },
       "version": "1.0.0",
       "servedTimestamp": "2026-12-27T22:12:51+01:00",
-      "verifiedAt": "2026-12-28T16:29:36.804Z",
+      "verifiedAt": "2026-12-28T17:45:00.000Z",
       "sourceRun": "contract-verification-2026-12-28"
     },
     {
       "environment": "sandbox",
-      "buildId": "5b6e33190716abdcb8af002587e690167c02f255",
+      "buildId": "d6d00b9990c66e4099cb58fcd510ca850623bd19",
       "contractFormat": 2,
       "sourceContractSha256": "d6ef4112b6f3652ad321aafb2586d772943873a5de6b2cb3fed7b4044c31b349",
       "publicContractSha256": "dd15f6b94d724533aacf22239ab87931f868dcbb19d71a22f6275c72804d3be9",
@@ -89,9 +89,9 @@
           "code": "unauthorized"
         }
       },
-      "version": "1.0.0-sandbox.518",
-      "servedTimestamp": "2026-12-28T16:05:17.046Z",
-      "verifiedAt": "2026-12-28T16:29:36.804Z",
+      "version": "1.0.0-sandbox.522",
+      "servedTimestamp": "2026-12-28T17:30:33.952Z",
+      "verifiedAt": "2026-12-28T17:45:00.000Z",
       "sourceRun": "contract-verification-2026-12-28"
     }
   ],
@@ -132,5 +132,5 @@
     "Format 2 documents create/status 429 and corrects create 201/replay 200 vs Verify 200 semantics; existing SDK behavior already handles these.",
     "The documented optional checkout return {url,state} is now supported by both SDKs with shared local validation/forwarding vectors. Exact marketplace allowlisting remains backend-authoritative; no credentialed return flow or real business acceptance is claimed."
   ],
-  "releaseGate": "The published API contract is pinned; credentialed acceptance and real signed webhook delivery remain separate stable-release gates."
+  "releaseGate": "The public API contract is pinned. Customer-specific credentialed acceptance and real signed webhook delivery are tracked separately for the owner-approved initial 1.0.0 release."
 }

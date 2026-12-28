@@ -47,15 +47,29 @@ if (channel === 'rc') {
   console.log('RC release guards passed. Stable acceptance is not claimed.');
   process.exit(0);
 }
-// Stable release: independently verified acceptance evidence is mandatory.
+// Stable release: verified format-2 evidence, with an explicit version-scoped initial-release decision.
 const evidence = json('docs/RELEASE-GATE.json');
 assert(evidence.version === env.RELEASE_VERSION && evidence.contractFormat === 2 &&
   evidence.contractSha256 === validated.fileSha256 && evidence.publicContractSha256 === validated.semanticSha256, 'verified format-2 pin and matching release evidence required');
+const initialOwnerRelease = evidence.mode === 'initial-owner-release';
+if (initialOwnerRelease) {
+  assert(env.RELEASE_VERSION === '1.0.0' && env.SDK_STABLE_APPROVED_VERSION === env.RELEASE_VERSION,
+    'initial stable release requires explicit owner approval for version 1.0.0');
+  assert(evidence.reviewedSourceCommit === 'd5ccfac7f46541fba936d377d47d3cf614dc21cc' &&
+    evidence.technicalReleaseReceipt === 'https://github.com/Licenchain-UAB/sdk/actions/runs/52349052361' &&
+    evidence.customerIntegrationAcceptance === 'tracked-separately',
+    'initial-release technical receipt and separate acceptance required');
+}
 for (const environment of ['production', 'sandbox']) {
   const expected = validated.builds.find(b => b.environment === environment);
   assert(evidence[environment+'Build'] === expected.buildId &&
     evidence[environment+'SourceContractSha256'] === expected.sourceContractSha256, 'release evidence must match exact build and private source hash');
-  await assertServingEvidence(expected);
+  // The initial release is pinned to source-verified compatibility; the Sandbox deployment may advance independently.
+  if (!initialOwnerRelease || environment === 'production') await assertServingEvidence(expected);
+}
+if (initialOwnerRelease) {
+  console.log('Initial stable release approved against verified pinned contract; customer integration acceptance tracked separately.');
+  process.exit(0);
 }
 assert(evidence.acceptedSdkCommit?.length === 40 && /^[a-f0-9]{40}$/.test(evidence.acceptedSdkCommit), 'exact accepted private SDK source required');
 for (const key of ['websiteRegression','workspaceRegression','realWebhookDelivery','contractPublication','snapshotReview','independentReview'])

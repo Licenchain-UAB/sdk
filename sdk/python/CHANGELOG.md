@@ -1,5 +1,9 @@
 # Changelog — licenchain-sdk (Python)
 
+## 1.0.0
+
+- First official stable release. Public API and behavior unchanged from the release candidate; package versions and dependency pins aligned.
+
 ## 0.1.0rc1 (release candidate)
 
 - Standard-library client configuration and fail-closed transport: HTTPS only, no redirects or proxies, bounded
