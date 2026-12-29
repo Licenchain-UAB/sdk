@@ -2,7 +2,7 @@
 
 **Integrate LicenChain licensing directly into your application with our TypeScript and Python SDKs.** Create licensing requests, track request status, securely process license issuance events and verify licenses. Ready-to-use adapters for Cloudflare Workers, Node.js, AWS Lambda and MCP simplify integration with your existing authentication and access control.
 
-**Version 1.0.1.** Both SDKs share the same public API contract. See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration guides and API reference.
+**Source version 1.1.0.** Install the latest published version from the Developer Portal. Both SDKs share the same public API contract. See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration guides and API reference.
 
 ## Layout
 
@@ -29,3 +29,10 @@ closed, and the SDK reports a definitive denial (`denied`) separately from an un
 
 The SDKs, adapters and reusable examples are licensed under the [MIT License](LICENSE). LicenChain's hosted
 platform and commercial services are separate from this code licence. See `SECURITY.md` and `AGENTS.md` for security reporting and contribution rules.
+
+## Reusable verification and MCP access
+
+Use the [verification policy and migration guide](docs/VERIFICATION.md) to configure stricter checks, durable
+revision protection, bounded tenant-scoped caching and actual-outbound-attempt limits. The MCP adapter supports
+seller authorization before and after the commercial check. The [runnable MCP examples](examples/README.md#protected-mcp-tools-and-reusable-verification)
+exercise two synthetic sellers using the same SDK and adapters with different authorization callbacks.

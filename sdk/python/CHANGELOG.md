@@ -1,5 +1,10 @@
 # Changelog — licenchain-sdk (Python)
 
+## 1.1.0
+
+- Add configurable verification policy, tenant-scoped keyed references, atomic revision protection and SQLite persistence, and outbound Verify attempt limiting.
+- Add pluggable and revalidating cache decisions, preserving compatible defaults. Reject stale, altered or malformed custom evidence without exposing identifiers.
+
 ## 1.0.1
 
 - Clarify the package description and align the coordinated SDK release version. No API or runtime behavior changes.

@@ -1,7 +1,7 @@
 # licenchain-sdk (Python)
 
 Standard-library server-side LicenChain client (Python 3.10+, no runtime dependencies) with the same functions,
-outcomes and shared contract vectors as `@licenchain/sdk`. Version `1.0.1`.
+outcomes and shared contract vectors as `@licenchain/sdk`. Source version `1.1.0`.
 
 ```python
 from licenchain import LicenChainClient, VerifyExpectation
@@ -30,3 +30,6 @@ Never take the destination from the browser or log the state. Preserve both fiel
 backend enforces the registered allowlist. A return is UX only, not licence issuance or authorization evidence.
 
 Runnable examples: `examples/python/`.
+
+For reusable verification policies, revision protection, tenant-scoped caching and migration guidance, see the
+[Developer Portal SDK & Integrations guides](https://developers.licenchain.io/api/docs/sdk/).

@@ -1,5 +1,10 @@
 # Changelog — @licenchain/mcp
 
+## 1.1.0
+
+- Add reusable pre/post seller IAM hooks, trusted binding revalidation, pluggable verification and cache support for protected MCP tools.
+- Require fresh, canonical commercial evidence before execution; support safe error policy and generic synthetic seller examples.
+
 ## 1.0.1
 
 - Clarify the package description and align the coordinated SDK release version. No API or runtime behavior changes.
