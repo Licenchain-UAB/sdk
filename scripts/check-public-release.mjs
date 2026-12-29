@@ -1,5 +1,6 @@
 // Public release guard. This file authorizes nothing; checked only in explicit publish mode.
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { validatePin, assertServingEvidence } from './check-contract.mjs';
 import { execFileSync } from 'node:child_process';
 const assert = (ok, reason) => { if (!ok) throw new Error(reason); };
@@ -53,6 +54,7 @@ assert(evidence.version === env.RELEASE_VERSION && evidence.contractFormat === 2
   evidence.contractSha256 === validated.fileSha256 && evidence.publicContractSha256 === validated.semanticSha256, 'verified format-2 pin and matching release evidence required');
 const initialOwnerRelease = evidence.mode === 'initial-owner-release';
 const metadataOwnerPatch = evidence.mode === 'metadata-owner-patch';
+const sdk110OwnerRelease = evidence.mode === 'sdk-1.1.0-owner-release';
 if (initialOwnerRelease) {
   assert(env.RELEASE_VERSION === '1.0.0' && env.SDK_STABLE_APPROVED_VERSION === env.RELEASE_VERSION,
     'initial stable release requires explicit owner approval for version 1.0.0');
@@ -85,6 +87,39 @@ if (metadataOwnerPatch) {
   assert(JSON.stringify(leaves(currentTree)) === JSON.stringify(leaves(reviewedTree)),
     'metadata-only patch must match the exact independently reviewed package source');
 }
+if (sdk110OwnerRelease) {
+  // Owner explicitly authorized 1.1.0 before customer integration acceptance on 2026-12-29.
+  // Package source, tests, CI and publication workflow remain byte-identical to reviewed main.
+  assert(env.RELEASE_VERSION === '1.1.0' && env.SDK_STABLE_APPROVED_VERSION === env.RELEASE_VERSION,
+    'SDK 1.1.0 release requires explicit exact-version approval');
+  assert(evidence.reviewedSourceCommit === '130203b69390e5df9631426c2f5ed4c55f3c3bf4' &&
+    evidence.technicalReleaseReceipt === 'https://github.com/Licenchain-UAB/sdk/actions/runs/52455594475' &&
+    evidence.integrationCiReceipt === 'https://github.com/Licenchain-UAB/sdk/actions/runs/52455794221' &&
+    evidence.customerIntegrationAcceptance === 'tracked-separately',
+    'SDK 1.1.0 technical receipts and separate customer acceptance required');
+  const [ci, rehearsal, reviewed] = await Promise.all([
+    retrieve('/repos/'+repo+'/actions/runs/52455794221'),
+    retrieve('/repos/'+repo+'/actions/runs/52455594475'),
+    retrieve('/repos/'+repo+'/git/commits/'+evidence.reviewedSourceCommit),
+  ]);
+  assert(ci.status === 'completed' && ci.conclusion === 'success' && ci.head_sha === evidence.reviewedSourceCommit &&
+    rehearsal.status === 'completed' && rehearsal.conclusion === 'success' &&
+    rehearsal.head_sha === 'd42f1889b36f4382db2aa9fa9565255d870b36c5',
+    'reviewed SDK CI and artifact rehearsal must be successful');
+  const [currentTree, reviewedTree] = await Promise.all([
+    retrieve('/repos/'+repo+'/git/trees/'+head.commit.tree.sha+'?recursive=1'),
+    retrieve('/repos/'+repo+'/git/trees/'+reviewed.tree.sha+'?recursive=1'),
+  ]);
+  const guardFiles = new Set(['AGENTS.md','docs/RELEASE.md','docs/RELEASE-GATE.json','docs/ACCEPTANCE.md',
+    'scripts/check-public-release.mjs','scripts/check-contract.mjs','scripts/check-contract.test.mjs','contract/PROVENANCE.json']);
+  assert(!currentTree.truncated && !reviewedTree.truncated, 'complete release trees required');
+  const leaves = tree => tree.tree.filter(e => e.type !== 'tree' && !guardFiles.has(e.path))
+    .map(e => [e.path,e.mode,e.type,e.sha].join(':')).sort();
+  assert(JSON.stringify(leaves(currentTree)) === JSON.stringify(leaves(reviewedTree)),
+    '1.1.0 requires the exact independently reviewed package source and unchanged CI/workflow');
+  assert(createHash('sha256').update(readFileSync('contract/PROVENANCE.json')).digest('hex') === evidence.provenanceSha256 &&
+    evidence.provenanceSha256 === '1677d764c03f3910ce8806f9156c373032b3552a4ac3e44a03c5d308efc5deb0', 'exact source-verified 1.1.0 provenance required');
+}
 for (const environment of ['production', 'sandbox']) {
   const expected = validated.builds.find(b => b.environment === environment);
   assert(evidence[environment+'Build'] === expected.buildId &&
@@ -103,6 +138,10 @@ for (const environment of ['production', 'sandbox']) {
       Date.parse(live.timestamp) >= Date.parse(expected.servedTimestamp) && Date.parse(live.timestamp) <= Date.now(),
       'Sandbox build or timestamp invalid; re-validate before release');
     await assertServingEvidence({...expected, servedTimestamp: live.timestamp});
+  } else if (sdk110OwnerRelease && environment === 'sandbox') {
+    // Known Lambda runtime timestamp defect: still require exact verified build/version
+    // before/after probing all three operations. Never apply this to another release.
+    await assertServingEvidence(expected, globalThis.fetch, {sandboxRuntimeTimestamp: true});
   } else if (!initialOwnerRelease || environment === 'production') await assertServingEvidence(expected);
 }
 if (initialOwnerRelease) {
@@ -111,6 +150,10 @@ if (initialOwnerRelease) {
 }
 if (metadataOwnerPatch) {
   console.log('Owner-approved metadata-only 1.0.1 patch; exact reviewed source and live contract checked. Customer integration acceptance tracked separately.');
+  process.exit(0);
+}
+if (sdk110OwnerRelease) {
+  console.log('Owner-approved stable 1.1.0: exact reviewed source and live contract checked; customer integration acceptance tracked separately.');
   process.exit(0);
 }
 assert(evidence.acceptedSdkCommit?.length === 40 && /^[a-f0-9]{40}$/.test(evidence.acceptedSdkCommit), 'exact accepted private SDK source required');

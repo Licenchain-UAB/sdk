@@ -154,3 +154,31 @@ test('serving RFC3339 offset is compared as an instant but its exact raw string 
   }
   b.servedTimestamp='2024-02-29T10:00:00-03:30'; validate(f);
 });
+
+test('Sandbox runtime timestamp mode preserves exact build, probes and valid timestamps',async()=>{
+  const f=fixture(), b=validate(f).builds.find(x=>x.environment==='sandbox');
+  for(const scenario of ['ok','changed-build','changed-version','changed-env','wrong-code','wrong-status','invalid','future']) {
+    let versionCalls=0;
+    const fetcher=async (url,options)=>{
+      const path=new URL(url).pathname;
+      assert.equal(new URL(url).origin,'https://sandbox.licenchain.io');
+      assert.equal(options.redirect,'error');
+      if(path==='/api/version') {
+        versionCalls++;
+        let stamp=versionCalls===1?'2026-01-01T10:01:00Z':'2026-01-01T10:02:00Z';
+        if(versionCalls===2 && scenario==='invalid') stamp='2026-02-30T00:00:00Z';
+        if(versionCalls===2 && scenario==='future') stamp='2999-01-01T00:00:00Z';
+        return {status:200,json:async()=>({environment:versionCalls===2&&scenario==='changed-env'?'production':b.environment,
+          buildId:versionCalls===2&&scenario==='changed-build'?'9'.repeat(40):b.buildId,
+          version:versionCalls===2&&scenario==='changed-version'?'0.9':b.version,timestamp:stamp})};
+      }
+      const [id]=Object.entries(OPS).find(([,v])=>v[1].replace('{requestId}','lreq_probe0')===path);
+      return {status:scenario==='wrong-status'?404:b.probes[id].status,json:async()=>({code:scenario==='wrong-code'?'bad_code':b.probes[id].code})};
+    };
+    if(scenario==='ok') {
+      await assertServingEvidence(b,fetcher,{sandboxRuntimeTimestamp:true});
+      assert.equal(versionCalls,2);
+    } else await assert.rejects(()=>assertServingEvidence(b,fetcher,{sandboxRuntimeTimestamp:true}));
+  }
+  await assert.rejects(()=>assertServingEvidence(validate(f).builds[0],()=>{throw new Error('must not fetch')},{sandboxRuntimeTimestamp:true}),/Sandbox-only/);
+});
