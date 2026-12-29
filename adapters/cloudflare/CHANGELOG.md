@@ -1,5 +1,9 @@
 # Changelog — @licenchain/cloudflare
 
+## 1.1.1
+
+- Clarify standalone Python documentation and align coordinated package versions. No API or runtime behavior changes.
+
 ## 1.1.0
 
 - Keep the existing runtime adapter API and align its dependency with the coordinated SDK release, including updated core verification capabilities.

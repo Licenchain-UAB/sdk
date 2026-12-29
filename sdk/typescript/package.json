@@ -1,6 +1,6 @@
 {
   "name": "@licenchain/sdk",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Server-side LicenChain SDK for licensing requests, request status, license verification, and signed webhooks.",
   "license": "MIT",
   "type": "module",

@@ -1,5 +1,9 @@
 # Changelog — @licenchain/sdk
 
+## 1.1.1
+
+- Clarify standalone Python documentation and align coordinated package versions. No API or runtime behavior changes.
+
 ## 1.1.0
 
 - Add configurable verification policy, tenant-scoped keyed references, atomic revision protection and SQLite persistence, and outbound Verify attempt limiting.

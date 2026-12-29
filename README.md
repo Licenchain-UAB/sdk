@@ -2,7 +2,7 @@
 
 **Integrate LicenChain licensing directly into your application with our TypeScript and Python SDKs.** Create licensing requests, track request status, securely process license issuance events and verify licenses. Ready-to-use adapters for Cloudflare Workers, Node.js, AWS Lambda and MCP simplify integration with your existing authentication and access control.
 
-**Source version 1.1.0.** Install the latest published version from the Developer Portal. Both SDKs share the same public API contract. See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration guides and API reference.
+**Source version 1.1.1.** Install the latest published version from the Developer Portal. Both SDKs share the same public API contract. See the [Developer Portal](https://developers.licenchain.io/api/docs/sdk/) for integration guides and API reference.
 
 ## Layout
 
