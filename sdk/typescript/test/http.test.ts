@@ -125,3 +125,30 @@ test('followed redirects are refused and caller headers cannot replace the crede
   assert.equal(seen?.get('x-trace'), 't1');
   assert.throws(() => resolveConfig({ baseUrl: BASE, apiKey: 'synthetic-key-with-\u00e9-non-ascii' }), LicenChainConfigError);
 });
+
+test('custom fetch ignoring signal is bounded by the deadline; late 200 is discarded and reservation stays exactly once', async () => {
+  let finish!: (response: Response) => void, calls = 0, reserved = 0, cancelled = false;
+  const late = new Promise<Response>((resolve) => { finish = resolve; });
+  const result = await send(config(async () => { calls++; return late; }, {timeoutMs:20}),
+    'POST','/x',{reserveAttempt:()=>{reserved++;return true;}});
+  assert.deepEqual(result,{kind:'timeout'});
+  assert.deepEqual({calls,reserved},{calls:1,reserved:1});
+  finish(new Response(new ReadableStream({cancel(){cancelled=true;}}),{status:200}));
+  await new Promise<void>((r)=>setTimeout(r,0));
+  assert.equal(cancelled,true);
+});
+
+test('custom response body ignoring signal cannot deliver an approval past timeout; abort also cancels body', async () => {
+  let cancelled=0, calls=0, reserved=0;
+  const fetchImpl=async()=>{calls++;return new Response(new ReadableStream<Uint8Array>({
+    start(controller){controller.enqueue(new TextEncoder().encode('{"valid":true}'));},
+    cancel(){cancelled++;},
+  }));};
+  const result=await send(config(fetchImpl,{timeoutMs:20}),'GET','/x',{reserveAttempt:()=>{reserved++;return true;}});
+  assert.deepEqual(result,{kind:'timeout'});
+  const caller=new AbortController();
+  const pending=send(config(fetchImpl),'GET','/x',{signal:caller.signal});
+  setTimeout(()=>caller.abort(),10);
+  assert.deepEqual(await pending,{kind:'aborted'});
+  assert.deepEqual({calls,reserved,cancelled},{calls:2,reserved:1,cancelled:2});
+});

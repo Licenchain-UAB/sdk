@@ -1,3 +1,6 @@
+import { resolveVerificationPolicy, type VerificationPolicy } from './verification-policy.ts';
+import { resolvedRevisionProtection, type RevisionProtection, type VerifyRateLimiter } from './verification-controls.ts';
+
 /** Configuration errors are programmer errors: they throw at construction, never at request time. */
 export class LicenChainConfigError extends Error {
   constructor(message: string) {
@@ -26,6 +29,9 @@ export interface ClientOptions {
   allowInsecureLoopback?: boolean;
   /** Clock used for freshness and validity checks (tests). */
   now?: () => Date;
+  verificationPolicy?: VerificationPolicy;
+  revisionProtection?: RevisionProtection;
+  rateLimiter?: VerifyRateLimiter;
 }
 
 export interface ResolvedConfig {
@@ -36,6 +42,9 @@ export interface ResolvedConfig {
   maxResponseBytes: number;
   onUnauthorized: (() => void) | undefined;
   now: () => Date;
+  verificationPolicy: Required<VerificationPolicy>;
+  revisionProtection?: RevisionProtection;
+  rateLimiter?: VerifyRateLimiter;
 }
 
 export const SDK_VERSION = '1.0.1';
@@ -67,7 +76,11 @@ export function resolveConfig(options: ClientOptions): ResolvedConfig {
   else if (typeof options.apiKey !== 'function') throw new LicenChainConfigError('apiKey must be a string or a provider function');
   const fetchImpl = options.fetch ?? globalThis.fetch;
   if (typeof fetchImpl !== 'function') throw new LicenChainConfigError('no fetch implementation available');
+  if (options.rateLimiter !== undefined && typeof options.rateLimiter?.reserve !== 'function') throw new LicenChainConfigError('invalid Verify rate limiter');
   return {
+    verificationPolicy: resolveVerificationPolicy(options.verificationPolicy),
+    revisionProtection: resolvedRevisionProtection(options.revisionProtection),
+    rateLimiter: options.rateLimiter,
     origin: url.origin,
     apiKey: options.apiKey,
     // Never call the platform fetch as a method of this object: workerd throws "Illegal invocation".
