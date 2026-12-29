@@ -44,9 +44,11 @@ test('clear() discards a check that was already in flight (revocation race)', as
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   let calls = 0;
+  let reached!: () => void;
+  const started = new Promise<void>((r) => { reached = r; });
   const fetchImpl = (async (input: string, init: RequestInit) => {
     calls += 1;
-    if (calls === 1) await gate;
+    if (calls === 1) { reached(); await gate; }
     return stubFetch({ status: 200 }, { okBody: vectors.defaults.okBody }).fetch(input, init);
   }) as unknown as typeof fetch;
   const now = () => new Date(vectors.defaults.now);
@@ -54,7 +56,7 @@ test('clear() discards a check that was already in flight (revocation race)', as
   const cache = createCachedVerifier(client, { environment: 'sandbox', now });
   const call = { tenant: 'tenant-a', licenceKey: vectors.defaults.okBody.licenceKey, expect: { marketplaceId: vectors.defaults.okBody.marketplaceId, productRef: 'example-workspace-pro' } };
   const inFlight = cache.verifyLicence(call);
-  await new Promise((r) => setTimeout(r, 5));
+  await started;
   cache.clear(); // e.g. a revocation webhook arrived
   release();
   assert.equal((await inFlight).fromCache, false);
