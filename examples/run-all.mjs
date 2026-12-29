@@ -1,4 +1,5 @@
-// Runs every example against the local synthetic stub and checks its output, so the examples stay working.
+// Runs the TypeScript, Python Verify and Python commerce examples against local synthetic stubs.
+// The Python FastMCP example has its own CI step after the MCP package is installed.
 // Used by CI after the build; locally: npm run build && node examples/run-all.mjs [--python python3]
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,7 @@ const python = process.argv.includes('--python') ? process.argv[process.argv.ind
 
 const examples = [
   { cmd: process.execPath, args: ['examples/typescript/verify.ts'], expect: ['allowed: valid until', 'allowed: no end date', 'denied: revoked', 'unavailable: verification_unavailable'] },
+  { cmd: process.execPath, args: ['examples/typescript/mcp-tools.ts'], expect: ['pre-denial skips Verify', 'changed trusted IAM binding blocks execution', 'different policy and isolated cache', 'older active revision cannot restore', 'generic refusal; no protected work'] },
   { cmd: process.execPath, args: ['examples/typescript/commerce.ts'], expect: ['created: lreq_', 'retry: replayed', 'changed body under the same key: conflict', 'status: issued', 'first delivery: 200 duplicate=false', 'redelivery: 200 duplicate=true'] },
   { cmd: python, args: ['examples/python/verify.py'], expect: ['allowed: valid until', 'allowed: no end date', 'denied: revoked', 'unavailable: verification_unavailable'] },
   { cmd: python, args: ['examples/python/commerce.py'], expect: ['created: lreq_', 'retry: replayed', 'changed body under the same key: conflict', 'status: issued', 'first delivery: 200 duplicate=False', 'redelivery: 200 duplicate=True'] },
