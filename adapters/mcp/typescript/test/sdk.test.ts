@@ -48,3 +48,32 @@ test('protected tools over the real MCP protocol', { skip: sdk ? false : '@model
     await server.close();
   }
 });
+
+test('two seller IAM policies over the real MCP protocol with cache and revalidation', { skip: sdk ? false : '@modelcontextprotocol/sdk not installed (NOT TESTED)' }, async () => {
+  const { createCachedVerifier } = await import('@licenchain/sdk');
+  const { McpServer, Client, InMemoryTransport } = sdk!;
+  const cache = createCachedVerifier(client,{environment:'sandbox'});
+  let seller = 'a', member = true, approved = true, ran = 0;
+  let pre = 0, post = 0;
+  const resolve = () => ({tenant:seller, licenceKey:KEY(36), expect:{marketplaceId:MARKETPLACE,productRef:'example-architecture-tools'}});
+  const server = new McpServer({name:'generic-licenchain-protected-tool',version:'0.0.0'});
+  server.registerTool('read',{description:'Synthetic multi-seller tool'},protectTool({verifier:cache,toolName:'read',resolve,
+    preAuthorize: (s) => { pre++; return s.tenant==='a' ? member : approved; },
+    postAuthorize: (s) => { post++; return s.tenant==='a' ? member : approved; },
+  }, (_extra:unknown) => { ran++; return {content:[{type:'text' as const,text:'allowed'}]}; }));
+  const [ct,st] = InMemoryTransport.createLinkedPair();
+  const mcp = new Client({name:'synthetic-consumer',version:'0.0.0'});
+  await server.connect(st);await mcp.connect(ct);
+  const call = () => mcp.callTool({name:'read',arguments:{}});
+  try {
+    assert.equal((await call()).isError ?? false,false);
+    assert.equal((await call()).isError ?? false,false); // warm cache
+    seller='b'; approved=false;
+    assert.equal((await call()).isError,true); // initial denial skips Verify
+    approved=true;
+    assert.equal((await call()).isError ?? false,false);
+    seller='a'; member=false;
+    assert.equal((await call()).isError,true);
+    assert.deepEqual({ran,pre,post},{ran:3,pre:5,post:3});
+  } finally {await mcp.close();await server.close();}
+});
