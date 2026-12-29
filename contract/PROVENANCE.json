@@ -12,7 +12,7 @@
   "builds": [
     {
       "environment": "production",
-      "buildId": "8cd046bb17fb373142992543c51f2c6017134632",
+      "buildId": "a265e77fc447292c9b87be1dd68e58ae1c55c16f",
       "contractFormat": 2,
       "sourceContractSha256": "d6ef4112b6f3652ad321aafb2586d772943873a5de6b2cb3fed7b4044c31b349",
       "publicContractSha256": "dd15f6b94d724533aacf22239ab87931f868dcbb19d71a22f6275c72804d3be9",
@@ -33,6 +33,10 @@
       "unverified": {
         "licenceIssued": "not externally verifiable: enabled per marketplace during onboarding"
       },
+      "version": "1.0.0",
+      "servedTimestamp": "2026-12-29T04:57:31+02:00",
+      "verifiedAt": "2026-12-29T06:36:30.542Z",
+      "sourceRun": "contract-verification-2026-12-29-sdk-1.1.0",
       "probes": {
         "createLicensingRequest": {
           "status": 401,
@@ -46,15 +50,11 @@
           "status": 401,
           "code": "unauthorized"
         }
-      },
-      "version": "1.0.0",
-      "servedTimestamp": "2026-12-27T22:12:51+01:00",
-      "verifiedAt": "2026-12-28T17:45:00.000Z",
-      "sourceRun": "contract-verification-2026-12-28"
+      }
     },
     {
       "environment": "sandbox",
-      "buildId": "d6d00b9990c66e4099cb58fcd510ca850623bd19",
+      "buildId": "68b914f520d1093ac4fb7cd91cd17d5764247ac7",
       "contractFormat": 2,
       "sourceContractSha256": "d6ef4112b6f3652ad321aafb2586d772943873a5de6b2cb3fed7b4044c31b349",
       "publicContractSha256": "dd15f6b94d724533aacf22239ab87931f868dcbb19d71a22f6275c72804d3be9",
@@ -75,6 +75,10 @@
       "unverified": {
         "licenceIssued": "not externally verifiable: enabled per marketplace during onboarding"
       },
+      "version": "1.0.0-sandbox.535",
+      "servedTimestamp": "2026-12-29T04:40:24.436Z",
+      "verifiedAt": "2026-12-29T06:36:56.801Z",
+      "sourceRun": "contract-verification-2026-12-29-sdk-1.1.0",
       "probes": {
         "createLicensingRequest": {
           "status": 401,
@@ -88,11 +92,7 @@
           "status": 401,
           "code": "unauthorized"
         }
-      },
-      "version": "1.0.0-sandbox.522",
-      "servedTimestamp": "2026-12-28T17:30:33.952Z",
-      "verifiedAt": "2026-12-28T17:45:00.000Z",
-      "sourceRun": "contract-verification-2026-12-28"
+      }
     }
   ],
   "operations": {
@@ -132,5 +132,5 @@
     "Format 2 documents create/status 429 and corrects create 201/replay 200 vs Verify 200 semantics; existing SDK behavior already handles these.",
     "The documented optional checkout return {url,state} is now supported by both SDKs with shared local validation/forwarding vectors. Exact marketplace allowlisting remains backend-authoritative; no credentialed return flow or real business acceptance is claimed."
   ],
-  "releaseGate": "The public API contract is pinned. Customer-specific credentialed acceptance and real signed webhook delivery are tracked separately for the owner-approved initial 1.0.0 release."
+  "releaseGate": "Public API format-2 pin unchanged; customer-specific live acceptance remains tracked separately for the owner-approved 1.1.0 release."
 }

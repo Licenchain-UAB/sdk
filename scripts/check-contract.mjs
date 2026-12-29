@@ -114,7 +114,8 @@ export function assertServingBuild(live, expected) {
 
 // Re-probe the existing public routes at release time, because the Verify kill switch can
 // change without a new build. Only our fixed paths/origins are used, never a payload URL.
-export async function assertServingEvidence(expected, fetcher = globalThis.fetch) {
+export async function assertServingEvidence(expected, fetcher = globalThis.fetch, { sandboxRuntimeTimestamp = false } = {}) {
+  assert(!sandboxRuntimeTimestamp || expected.environment === 'sandbox', 'runtime timestamp policy is Sandbox-only');
   const base = {production:'https://platform.licenchain.io',sandbox:'https://sandbox.licenchain.io'}[expected.environment];
   assert(environments.includes(expected.environment) && base, 'invalid serving environment');
   const request = async (path, method = 'GET') => {
@@ -126,7 +127,12 @@ export async function assertServingEvidence(expected, fetcher = globalThis.fetch
   const verifyVersion = async () => {
     const version = await request('/api/version');
     assert(version.status === 200, 'serving version unavailable');
-    assertServingBuild(version.body, expected);
+    if (sandboxRuntimeTimestamp) {
+      const stamp = version.body?.timestamp;
+      assert(instant(stamp) && Date.parse(stamp) <= Date.now(), 'invalid Sandbox runtime timestamp');
+      assertServingBuild(version.body, {...expected, servedTimestamp: stamp});
+      console.log('Verified exact Sandbox build; observed runtime timestamp:', stamp);
+    } else assertServingBuild(version.body, expected);
   };
   await verifyVersion();
   for (const [id,[method,path]] of Object.entries(operations)) {
