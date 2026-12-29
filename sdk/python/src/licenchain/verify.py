@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field as dc_field, replace
+from typing import Protocol
 from datetime import datetime, timedelta
 from typing import Literal
 
 from ._http import ClientConfig, LicenChainConfigError, parse_json, retry_after_seconds, send
 from ._licence_key import parse_licence_key
+from .revision import RevisionProtection, check_minimum_revision
+from .rate_limit import VerificationRateLimiter
+from .verification_policy import DEFAULT_VERIFICATION_POLICY, VerificationPolicy, effective_policy
 
 VERIFY_PATH = "/api/integrations/v1/licenses/verify"
 CHECKED_AT_MAX_FUTURE = timedelta(seconds=60)
@@ -53,7 +58,7 @@ class VerifyExpectation:
 
 @dataclass(frozen=True)
 class VerifiedLicence:
-    licence_key: str
+    licence_key: str = dc_field(repr=False)
     marketplace_id: str
     product_ref: str | None
     asset_id: str | None
@@ -76,6 +81,9 @@ class VerifyResult:
     http_status: int | None = None
     retry_after_seconds: int | None = None
     licence: VerifiedLicence | None = None
+    evidence_checked_at: datetime | None = dc_field(default=None, repr=False, compare=False)
+    evidence_valid_from: datetime | None = dc_field(default=None, repr=False, compare=False)
+    evidence_valid_until: datetime | None = dc_field(default=None, repr=False, compare=False)
 
     @property
     def allowed(self) -> bool:
@@ -114,8 +122,23 @@ _EXPECTATIONS = (("marketplaceId", "marketplace_id", "marketplace_mismatch"), ("
                  ("licenceHolderId", "licence_holder_id", "licence_holder_mismatch"))
 
 
-def evaluate_verify_response(body: object, licence_key: str, expect: VerifyExpectation, now: datetime) -> VerifyResult:
-    """Evaluates a 200 verification body against the requested key, trusted expectations and the clock."""
+class LicenceVerifier(Protocol):
+    """Server-side normalized verifier interface. Implementations must honour policy, binding & revision checks."""
+    def verify(self, licence_key: str, expect: VerifyExpectation, *, tenant: str | None = None,
+               credential_version: str | None = None, minimum_revision: int | None = None,
+               policy: VerificationPolicy | None = None) -> VerifyResult: ...
+
+
+def evaluate_verify_response(body: object, licence_key: str, expect: VerifyExpectation, now: datetime, *,
+                             policy: VerificationPolicy = DEFAULT_VERIFICATION_POLICY,
+                             minimum_revision: int | None = None) -> VerifyResult:
+    """Evaluates an already parsed 200 body. Use the client for strict validation of raw JSON and duplicate keys."""
+    return _evaluate(body, licence_key, expect, now, effective_policy(DEFAULT_VERIFICATION_POLICY, policy),
+                     check_minimum_revision(minimum_revision))
+
+
+def _evaluate(body: object, licence_key: str, expect: VerifyExpectation, now: datetime, policy: VerificationPolicy,
+              minimum_revision: int, observe: Callable[[int, bool], bool] | None = None) -> VerifyResult:
     if not isinstance(expect, VerifyExpectation):
         raise LicenChainConfigError("expect must be a VerifyExpectation built from your trusted records")
     parts = parse_licence_key(licence_key)
@@ -130,6 +153,8 @@ def evaluate_verify_response(body: object, licence_key: str, expect: VerifyExpec
         return _unavailable("schema_version_unsupported" if isinstance(body.get("schemaVersion"), str) else "malformed_response")
     if any(name not in body or not check(body[name]) for name, check in _SHAPE.items()):
         return _unavailable("malformed_response")
+    if policy.strict_json and set(body) != {"schemaVersion", *_SHAPE}:
+        return _unavailable("malformed_response")
     checked_at = parse_timestamp(body["checkedAt"])
     valid_from = None if body["validFrom"] is None else parse_timestamp(body["validFrom"])
     valid_until = None if body["validUntil"] is None else parse_timestamp(body["validUntil"])
@@ -139,44 +164,144 @@ def evaluate_verify_response(body: object, licence_key: str, expect: VerifyExpec
     if body["licenceKey"] != licence_key:
         return _unavailable("response_mismatch")
     age = now - checked_at
-    if age > CHECKED_AT_MAX_AGE or age < -CHECKED_AT_MAX_FUTURE:
+    if age > timedelta(seconds=policy.max_response_age_seconds) or age < -timedelta(seconds=policy.max_future_skew_seconds):
         return _unavailable("stale_response")
     if body["issued"] is not True:
         return _deny("not_issued")
     for wire, attr, reason in _EXPECTATIONS:
         expected = getattr(expect, attr)
         if expected is None:
+            if policy.require_expected_identity_fields:
+                return _deny("evidence_missing", wire)
             continue
         if body[wire] is None:
             return _deny("evidence_missing", wire)
         if body[wire] != expected:
             return _deny(reason)
-    if body["status"] != "active":
-        return _deny(body["status"] if body["status"] in _KNOWN_STATUSES else "status_unknown")
+    def decline(reason: str, field: str | None = None) -> VerifyResult:
+        return replace(_deny(reason, field), evidence_checked_at=checked_at,
+                       evidence_valid_from=valid_from, evidence_valid_until=valid_until)
+
+    status = body["status"]
+    revision = int(body["revision"]) if body["revision"] is not None else None
+    # Only authenticated, fresh, identity-matched and internally coherent lifecycle evidence advances the store.
+    # A withdrawal is sticky at its revision; temporal expiry is not a permanent withdrawal.
+    dates_ok = ((valid_from is None or valid_from <= now) and (valid_until is None or now < valid_until)
+                and (not policy.require_validity_dates or (valid_from is not None and valid_until is not None)))
+    coherent = ((status == "active" and body["valid"] is True and dates_ok) or
+                (status in {"revoked", "suspended", "expired", "not_yet_valid"} and body["valid"] is False))
+    if observe is not None and revision is not None and coherent and (valid_from is None or valid_until is None or valid_from < valid_until):
+        try:
+            accepted = observe(revision, status in {"revoked", "suspended"})
+        except Exception:  # an unavailable persistent store must never authorize
+            return _unavailable("revision_store_unavailable")
+        if status == "active" and accepted is not True:
+            return decline("revision_rejected")
+    if status != "active":
+        return decline(status if status in _KNOWN_STATUSES else "status_unknown")
+    if policy.require_validity_dates and (valid_from is None or valid_until is None):
+        return decline("evidence_missing", "validFrom" if valid_from is None else "validUntil")
     if body["valid"] is not True:
-        return _deny("not_valid")
-    if body["revision"] is None:
-        return _deny("evidence_missing", "revision")
+        return decline("not_valid")
+    if revision is None:
+        return decline("evidence_missing", "revision")
+    if revision < minimum_revision:
+        return decline("revision_rejected")
     if valid_from is not None and now < valid_from:
-        return _deny("not_yet_valid")
+        return decline("not_yet_valid")
     if valid_until is not None and now >= valid_until:
-        return _deny("expired")
+        return decline("expired")
+    if valid_from is not None and valid_until is not None and valid_from >= valid_until:
+        return decline("not_valid")
     return VerifyResult("allowed", "active", licence=VerifiedLicence(
         licence_key, body["marketplaceId"], body["productRef"], body["assetId"], body["transactionId"],
-        body["buyerOrganizationId"], body["licenceHolderId"], valid_from, valid_until, int(body["revision"]), checked_at))
+        body["buyerOrganizationId"], body["licenceHolderId"], valid_from, valid_until, revision, checked_at))
 
 
-def verify_licence(config: ClientConfig, licence_key: str, expect: VerifyExpectation) -> VerifyResult:
+def revalidate_licence(result: VerifyResult, licence_key: str, expect: VerifyExpectation, now: datetime | None, *,
+                       policy: VerificationPolicy = DEFAULT_VERIFICATION_POLICY, minimum_revision: int = 1,
+                       revision_protection: RevisionProtection | None = None, tenant: str | None = None) -> VerifyResult:
+    """Revalidate already verified evidence without HTTP. Used just before a protected tool executes."""
+    if not isinstance(result, VerifyResult) or result.outcome not in ("allowed", "denied", "unavailable"):
+        return _unavailable("malformed_response")
+    if result.outcome != "allowed":
+        # A seller-provided verifier may carry arbitrary error text: keep only documented safe metadata.
+        denied = {"invalid_licence_key", "licence_not_found", "not_issued", "not_valid", "status_unknown",
+                  "suspended", "revoked", "expired", "not_yet_valid", "unverified", "marketplace_mismatch",
+                  "product_mismatch", "asset_mismatch", "buyer_organization_mismatch", "licence_holder_mismatch",
+                  "evidence_missing", "revision_rejected"}
+        unavailable = {"unauthorized", "verification_disabled", "invalid_request", "payload_too_large", "rate_limited",
+                       "verification_unavailable", "http_error", "redirect", "response_too_large", "timeout", "network_error",
+                       "credential_unavailable", "malformed_response", "schema_version_unsupported", "response_mismatch",
+                       "stale_response", "clock_invalid", "revision_store_unavailable", "rate_limiter_unavailable", "invalidated"}
+        reason_set, fallback = (denied, "not_valid") if result.outcome == "denied" else (unavailable, "verification_unavailable")
+        reason = result.reason if isinstance(result.reason, str) and result.reason in reason_set else fallback
+        def timestamp(value):
+            try:
+                return value if isinstance(value, datetime) and value.utcoffset() is not None else None
+            except Exception:
+                return None
+        return VerifyResult(result.outcome, reason,
+            field=result.field if isinstance(result.field, str) and result.field in _SHAPE else None,
+            http_status=result.http_status if type(result.http_status) is int and 100 <= result.http_status <= 599 else None,
+            retry_after_seconds=result.retry_after_seconds if type(result.retry_after_seconds) is int and 0 <= result.retry_after_seconds <= 3600 else None,
+            evidence_checked_at=timestamp(result.evidence_checked_at), evidence_valid_from=timestamp(result.evidence_valid_from),
+            evidence_valid_until=timestamp(result.evidence_valid_until))
+    licence = result.licence
+    parsed = parse_licence_key(licence_key)
+    if parsed is None or not isinstance(licence, VerifiedLicence) or licence.licence_key != parsed.key or licence.status != "active" or result.reason != "active":
+        return _unavailable("malformed_response")
+    if now is None or not isinstance(now, datetime) or now.utcoffset() is None:
+        return _unavailable("clock_invalid")
+    try:
+        current = evaluate_verify_response({"schemaVersion": "1.0", "licenceKey": licence.licence_key, "issued": True,
+            "valid": True, "status": licence.status, "reason": None, "assetId": licence.asset_id,
+            "transactionId": licence.transaction_id, "marketplaceId": licence.marketplace_id,
+            "checkedAt": licence.checked_at.isoformat(), "validFrom": licence.valid_from.isoformat() if licence.valid_from else None,
+            "validUntil": licence.valid_until.isoformat() if licence.valid_until else None, "productRef": licence.product_ref,
+            "buyerOrganizationId": licence.buyer_organization_id, "licenceHolderId": licence.licence_holder_id,
+            "revision": licence.revision}, parsed.key, expect, now, policy=policy, minimum_revision=minimum_revision)
+    except Exception:
+        return _unavailable("malformed_response")
+    if not current.allowed:
+        return current
+    if revision_protection is not None:
+        try:
+            if tenant is None or not revision_protection.check(parsed.key, tenant, licence.revision, minimum_revision):
+                return _deny("revision_rejected")
+        except Exception:
+            return _unavailable("revision_store_unavailable")
+    return current  # reconstruct only validated known fields; never retain custom subclass extras
+
+
+def verify_licence(config: ClientConfig, licence_key: str, expect: VerifyExpectation, *,
+                   policy: VerificationPolicy = DEFAULT_VERIFICATION_POLICY,
+                   tenant: str | None = None, minimum_revision: int | None = None,
+                   revision_protection: RevisionProtection | None = None,
+                   rate_limiter: VerificationRateLimiter | None = None) -> VerifyResult:
     if not isinstance(expect, VerifyExpectation):
         raise LicenChainConfigError("expect must be a VerifyExpectation built from your trusted records")
+    policy = effective_policy(DEFAULT_VERIFICATION_POLICY, policy)
+    minimum = check_minimum_revision(minimum_revision)
+    if revision_protection is not None and (not isinstance(tenant, str) or not tenant):
+        raise LicenChainConfigError("tenant is required for revision protection")
     parsed = parse_licence_key(licence_key)
     if parsed is None:
         return _deny("invalid_licence_key")
-    result = send(config, "POST", VERIFY_PATH, body={"licenceKey": parsed.key})
+    if policy.require_expected_identity_fields:
+        for wire, attr, _ in _EXPECTATIONS:
+            if getattr(expect, attr) is None:
+                return _deny("evidence_missing", wire)
+    result = send(config, "POST", VERIFY_PATH, body={"licenceKey": parsed.key},
+                  reserve_attempt=rate_limiter.reserve if rate_limiter is not None else None)
     try:
         now = config.clock()
     except Exception:  # noqa: BLE001 - a broken clock never authorizes
         return _unavailable("clock_invalid")
+    if result.kind == "local_rate_limited":
+        return _unavailable("rate_limited")
+    if result.kind == "limiter_unavailable":
+        return _unavailable("rate_limiter_unavailable")
     if result.kind in ("credential", "timeout", "network"):
         return _unavailable({"credential": "credential_unavailable", "timeout": "timeout",
                              "network": "network_error"}[result.kind])
@@ -184,9 +309,14 @@ def verify_licence(config: ClientConfig, licence_key: str, expect: VerifyExpecta
         return _unavailable("redirect", result.status)
     if result.kind == "too_large":
         return _unavailable("response_too_large", result.status)
-    payload = parse_json(result.text)
+    if policy.strict_json and result.status == 200 and result.invalid_utf8:
+        return _unavailable("malformed_response")
+    payload = parse_json(result.text, strict=policy.strict_json and result.status == 200)
     if result.status == 200:
-        return evaluate_verify_response(payload, parsed.key, expect, now)
+        observe = None
+        if revision_protection is not None and tenant is not None:
+            observe = lambda revision, withdrawn: revision_protection.observe(parsed.key, tenant, revision, withdrawn, minimum)
+        return _evaluate(payload, parsed.key, expect, now, policy, minimum, observe)
     code = payload.get("error") if isinstance(payload, dict) and isinstance(payload.get("error"), str) else None
     status = result.status
     if status == 401:
