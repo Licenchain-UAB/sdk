@@ -4,6 +4,7 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
+import math
 import re
 import threading
 import time
@@ -170,6 +171,7 @@ class HttpResult:
     status: int = 0
     headers: Mapping[str, str] = field(default_factory=dict)
     text: str = ""
+    invalid_utf8: bool = False
 
 
 _SDK_HEADERS = {"authorization", "accept", "user-agent", "content-type"}
@@ -207,7 +209,7 @@ def _within(remaining: float, fn: Callable[[], _T]) -> _T:
 
 
 def send(config: ClientConfig, method: str, path: str, *, body: object = None,
-         headers: Mapping[str, str] | None = None) -> HttpResult:
+         headers: Mapping[str, str] | None = None, reserve_attempt: Callable[[], bool] | None = None) -> HttpResult:
     """One HTTPS exchange under one total deadline covering the credential provider, the request and the body read."""
     deadline = time.monotonic() + config.timeout
     try:
@@ -228,27 +230,71 @@ def send(config: ClientConfig, method: str, path: str, *, body: object = None,
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         return HttpResult("timeout")  # never send after the deadline, even if the provider returned just in time
+    def attempt() -> HttpResponse | HttpResult:
+        if reserve_attempt is not None:
+            try:
+                if reserve_attempt() is not True:
+                    return HttpResult("local_rate_limited")
+            except Exception:  # never expose seller limiter failure
+                return HttpResult("limiter_unavailable")
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return HttpResult("timeout")
+        return config.transport(request, left, config.max_response_bytes)
+
     try:
-        response = _within(remaining, lambda: config.transport(request, max(remaining, 0.001), config.max_response_bytes))
+        response = _within(remaining, attempt)
     except (TransportTimeout, _DeadlineExceeded):
         return HttpResult("timeout")
     except Exception:  # noqa: BLE001 - details can contain the URL; never surfaced
         return HttpResult("network")
+    if isinstance(response, HttpResult):
+        return response
     lowered = {k.lower(): v for k, v in response.headers.items()}
     if 300 <= response.status < 400:
         return HttpResult("redirect", response.status)
     if len(response.body) > config.max_response_bytes:
         return HttpResult("too_large", response.status)
-    return HttpResult("response", response.status, lowered, response.body.decode("utf-8-sig", errors="replace"))
+    try:
+        decoded = response.body.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return HttpResult("response", response.status, lowered, response.body.decode("utf-8-sig", errors="replace"), True)
+    return HttpResult("response", response.status, lowered, decoded)
 
 
-def parse_json(text: str) -> object:
+def parse_json(text: str, *, strict: bool = False) -> object:
     if not text:
         return None
     try:
-        return json.loads(text, parse_constant=_reject_constant)  # NaN/Infinity are not JSON (parity with JSON.parse)
+        value = json.loads(text, parse_constant=_reject_constant, object_pairs_hook=_unique_pairs if strict else None)
+        if strict:
+            _validate_strict_json(value)
+        return value
     except (ValueError, RecursionError):  # deeply nested input never escapes as an exception
         return None
+
+
+def _validate_strict_json(value: object) -> None:
+    if isinstance(value, str):
+        value.encode("utf-8")  # escaped lone surrogates are not interoperable Unicode scalars
+    elif isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("non-finite JSON number")
+    elif isinstance(value, dict):
+        for key, child in value.items():
+            _validate_strict_json(key)
+            _validate_strict_json(child)
+    elif isinstance(value, list):
+        for child in value:
+            _validate_strict_json(child)
+
+
+def _unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON property")
+        result[key] = value
+    return result
 
 
 def _reject_constant(name: str) -> object:
