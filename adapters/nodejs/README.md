@@ -1,6 +1,6 @@
 # @licenchain/node
 
-Node.js adapter for `@licenchain/sdk`. Source version `1.1.0`.
+Node.js adapter for `@licenchain/sdk`. Source version `1.1.1`.
 
 ```ts
 import { licenceGuard, licenceIssuedNodeHandler } from '@licenchain/node';

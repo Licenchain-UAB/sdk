@@ -1,4 +1,4 @@
-# SDK 1.1.0 integration acceptance
+# SDK 1.1.x integration acceptance
 
 The SDK targets the same public format-2 Seller API contract pinned in `contract/openapi.json`. This is the coordinated source version; the Developer Portal and registries are authoritative for availability.
 
@@ -12,4 +12,4 @@ The SDK targets the same public format-2 Seller API contract pinned in `contract
 | Package artifacts, registry publication and clean installs | Rehearsal and existing trusted publication gate; verify immutable public registry bytes and released-package examples before claiming the release |
 | Developer Portal | Prepared draft; publish against the verified SDK release receipt and exact version |
 
-The SDK and adapters never replace the seller's IAM or business access decisions. The owner explicitly approved the stable 1.1.0 release with the live customer regression tracked separately. See the exact-version decision and unchanged technical publication gates in [RELEASE.md](RELEASE.md).
+The SDK and adapters never replace the seller's IAM or business access decisions. The owner explicitly approved the stable 1.1.0 release with the live customer regression tracked separately, and the 1.1.1 documentation-only patch with unchanged API/runtime behavior. See the exact-version decision and unchanged technical publication gates in [RELEASE.md](RELEASE.md).

@@ -47,7 +47,7 @@ export interface ResolvedConfig {
   rateLimiter?: VerifyRateLimiter;
 }
 
-export const SDK_VERSION = '1.1.0';
+export const SDK_VERSION = '1.1.1';
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function bounded(value: number | undefined, fallback: number, min: number, max: number, name: string): number {

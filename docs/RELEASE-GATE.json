@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "mode": "sdk-1.1.0-owner-release",
+  "version": "1.1.1",
+  "mode": "sdk-1.1.1-owner-metadata-patch",
   "contractFormat": 2,
   "contractSha256": "dd15f6b94d724533aacf22239ab87931f868dcbb19d71a22f6275c72804d3be9",
   "publicContractSha256": "dd15f6b94d724533aacf22239ab87931f868dcbb19d71a22f6275c72804d3be9",
@@ -8,9 +8,11 @@
   "productionSourceContractSha256": "d6ef4112b6f3652ad321aafb2586d772943873a5de6b2cb3fed7b4044c31b349",
   "sandboxBuild": "68b914f520d1093ac4fb7cd91cd17d5764247ac7",
   "sandboxSourceContractSha256": "d6ef4112b6f3652ad321aafb2586d772943873a5de6b2cb3fed7b4044c31b349",
-  "reviewedSourceCommit": "130203b69390e5df9631426c2f5ed4c55f3c3bf4",
-  "technicalReleaseReceipt": "https://github.com/Licenchain-UAB/sdk/actions/runs/52455594475",
+  "reviewedSourceCommit": "494d41cace706e2e1cbf8d552c696d3deb8a196c",
+  "technicalReleaseReceipt": "https://github.com/Licenchain-UAB/sdk/actions/runs/52471079657",
   "customerIntegrationAcceptance": "tracked-separately",
-  "integrationCiReceipt": "https://github.com/Licenchain-UAB/sdk/actions/runs/52455794221",
-  "provenanceSha256": "1677d764c03f3910ce8806f9156c373032b3552a4ac3e44a03c5d308efc5deb0"
+  "integrationCiReceipt": "https://github.com/Licenchain-UAB/sdk/actions/runs/52471079655",
+  "provenanceSha256": "1677d764c03f3910ce8806f9156c373032b3552a4ac3e44a03c5d308efc5deb0",
+  "baseReleaseCommit": "e7a7e46fdc74e1acbe195f90a0b4689be9467282",
+  "baseReleaseReceipt": "https://github.com/Licenchain-UAB/sdk/actions/runs/52467067731"
 }

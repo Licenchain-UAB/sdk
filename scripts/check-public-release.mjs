@@ -55,6 +55,7 @@ assert(evidence.version === env.RELEASE_VERSION && evidence.contractFormat === 2
 const initialOwnerRelease = evidence.mode === 'initial-owner-release';
 const metadataOwnerPatch = evidence.mode === 'metadata-owner-patch';
 const sdk110OwnerRelease = evidence.mode === 'sdk-1.1.0-owner-release';
+const sdk111OwnerPatch = evidence.mode === 'sdk-1.1.1-owner-metadata-patch';
 if (initialOwnerRelease) {
   assert(env.RELEASE_VERSION === '1.0.0' && env.SDK_STABLE_APPROVED_VERSION === env.RELEASE_VERSION,
     'initial stable release requires explicit owner approval for version 1.0.0');
@@ -120,6 +121,40 @@ if (sdk110OwnerRelease) {
   assert(createHash('sha256').update(readFileSync('contract/PROVENANCE.json')).digest('hex') === evidence.provenanceSha256 &&
     evidence.provenanceSha256 === '1677d764c03f3910ce8806f9156c373032b3552a4ac3e44a03c5d308efc5deb0', 'exact source-verified 1.1.0 provenance required');
 }
+if (sdk111OwnerPatch) {
+  // Exact documentation-only patch approved after successful stable 1.1.0 publication.
+  assert(env.RELEASE_VERSION === '1.1.1' && env.SDK_STABLE_APPROVED_VERSION === env.RELEASE_VERSION,
+    'SDK 1.1.1 requires explicit exact-version approval');
+  assert(evidence.baseReleaseCommit === 'e7a7e46fdc74e1acbe195f90a0b4689be9467282' &&
+    evidence.reviewedSourceCommit === '494d41cace706e2e1cbf8d552c696d3deb8a196c' &&
+    evidence.technicalReleaseReceipt === 'https://github.com/Licenchain-UAB/sdk/actions/runs/52471079657' &&
+    evidence.integrationCiReceipt === 'https://github.com/Licenchain-UAB/sdk/actions/runs/52471079655' &&
+    evidence.baseReleaseReceipt === 'https://github.com/Licenchain-UAB/sdk/actions/runs/52467067731' &&
+    evidence.customerIntegrationAcceptance === 'tracked-separately',
+    'SDK 1.1.1 exact patch receipts required');
+  const [ci, rehearsal, baseRelease, reviewed] = await Promise.all([
+    retrieve('/repos/'+repo+'/actions/runs/52471079655'),
+    retrieve('/repos/'+repo+'/actions/runs/52471079657'),
+    retrieve('/repos/'+repo+'/actions/runs/52467067731'),
+    retrieve('/repos/'+repo+'/git/commits/'+evidence.reviewedSourceCommit),
+  ]);
+  assert([ci,rehearsal,baseRelease].every(r=>r.status === 'completed' && r.conclusion === 'success') &&
+    ci.head_sha === evidence.reviewedSourceCommit && rehearsal.head_sha === evidence.reviewedSourceCommit &&
+    baseRelease.head_sha === evidence.baseReleaseCommit, 'exact 1.1.1 CI, artifacts and previous release required');
+  const [currentTree, reviewedTree] = await Promise.all([
+    retrieve('/repos/'+repo+'/git/trees/'+head.commit.tree.sha+'?recursive=1'),
+    retrieve('/repos/'+repo+'/git/trees/'+reviewed.tree.sha+'?recursive=1'),
+  ]);
+  const guardFiles = new Set(['AGENTS.md','docs/RELEASE.md','docs/RELEASE-GATE.json','docs/ACCEPTANCE.md','scripts/check-public-release.mjs']);
+  assert(!currentTree.truncated && !reviewedTree.truncated, 'complete release trees required');
+  const leaves = tree => tree.tree.filter(e=>e.type !== 'tree' && !guardFiles.has(e.path))
+    .map(e=>[e.path,e.mode,e.type,e.sha].join(':')).sort();
+  assert(JSON.stringify(leaves(currentTree)) === JSON.stringify(leaves(reviewedTree)),
+    '1.1.1 requires the exact reviewed metadata-only source tree');
+  assert(createHash('sha256').update(readFileSync('contract/PROVENANCE.json')).digest('hex') ===
+    '1677d764c03f3910ce8806f9156c373032b3552a4ac3e44a03c5d308efc5deb0',
+    '1.1.1 must retain the exact 1.1.0 verified provenance');
+}
 for (const environment of ['production', 'sandbox']) {
   const expected = validated.builds.find(b => b.environment === environment);
   assert(evidence[environment+'Build'] === expected.buildId &&
@@ -138,9 +173,9 @@ for (const environment of ['production', 'sandbox']) {
       Date.parse(live.timestamp) >= Date.parse(expected.servedTimestamp) && Date.parse(live.timestamp) <= Date.now(),
       'Sandbox build or timestamp invalid; re-validate before release');
     await assertServingEvidence({...expected, servedTimestamp: live.timestamp});
-  } else if (sdk110OwnerRelease && environment === 'sandbox') {
+  } else if ((sdk110OwnerRelease || sdk111OwnerPatch) && environment === 'sandbox') {
     // Known Lambda runtime timestamp defect: still require exact verified build/version
-    // before/after probing all three operations. Never apply this to another release.
+    // before/after probing all three operations. Never apply this outside the explicit versions above.
     await assertServingEvidence(expected, globalThis.fetch, {sandboxRuntimeTimestamp: true});
   } else if (!initialOwnerRelease || environment === 'production') await assertServingEvidence(expected);
 }
@@ -154,6 +189,10 @@ if (metadataOwnerPatch) {
 }
 if (sdk110OwnerRelease) {
   console.log('Owner-approved stable 1.1.0: exact reviewed source and live contract checked; customer integration acceptance tracked separately.');
+  process.exit(0);
+}
+if (sdk111OwnerPatch) {
+  console.log('Owner-approved stable 1.1.1 documentation-only patch; exact source and live contract checked. Customer integration acceptance tracked separately.');
   process.exit(0);
 }
 assert(evidence.acceptedSdkCommit?.length === 40 && /^[a-f0-9]{40}$/.test(evidence.acceptedSdkCommit), 'exact accepted private SDK source required');

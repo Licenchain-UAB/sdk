@@ -1,7 +1,7 @@
 # @licenchain/sdk (TypeScript)
 
 Portable server-side LicenChain client for Node.js 20+, Cloudflare Workers/Pages and AWS Lambda. No runtime
-dependencies; uses the platform `fetch` and Web Crypto. Source version `1.1.0`.
+dependencies; uses the platform `fetch` and Web Crypto. Source version `1.1.1`.
 
 ```ts
 import { createLicenChainClient } from '@licenchain/sdk';
