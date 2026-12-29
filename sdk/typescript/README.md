@@ -1,7 +1,7 @@
 # @licenchain/sdk (TypeScript)
 
 Portable server-side LicenChain client for Node.js 20+, Cloudflare Workers/Pages and AWS Lambda. No runtime
-dependencies; uses the platform `fetch` and Web Crypto. Version `1.0.1`.
+dependencies; uses the platform `fetch` and Web Crypto. Source version `1.1.0`.
 
 ```ts
 import { createLicenChainClient } from '@licenchain/sdk';
@@ -45,3 +45,6 @@ backend enforces the registered allowlist. A return is UX only, not licence issu
 
 Only `outcome === 'allowed'` authorizes. Runnable examples: `examples/typescript/`. Responsibility boundary: the
 repository README.
+
+For reusable verification policies, revision protection, tenant-scoped caching and migration guidance, see the
+[Developer Portal SDK & Integrations guides](https://developers.licenchain.io/api/docs/sdk/).

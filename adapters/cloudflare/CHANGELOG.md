@@ -1,5 +1,9 @@
 # Changelog — @licenchain/cloudflare
 
+## 1.1.0
+
+- Keep the existing runtime adapter API and align its dependency with the coordinated SDK release, including updated core verification capabilities.
+
 ## 1.0.1
 
 - Clarify the package description and align the coordinated SDK release version. No API or runtime behavior changes.
