@@ -1,0 +1,373 @@
+{
+  "description": "Shared policy vectors; all data synthetic, use actual SDK through stub transport. Strict missing validity dates must fail closed; denied or unavailable only as specified.",
+  "defaults": {
+    "now": "2027-03-01T12:00:00.000Z",
+    "input": {
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "expect": {
+        "marketplaceId": "698ad784db903867111a8a87",
+        "productRef": "example-workspace-pro"
+      }
+    },
+    "okBody": {
+      "schemaVersion": "1.0",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "issued": true,
+      "valid": true,
+      "status": "active",
+      "reason": null,
+      "assetId": "example-workspace-pro",
+      "transactionId": "6afad2b2dea727b4a2002a76",
+      "marketplaceId": "698ad784db903867111a8a87",
+      "checkedAt": "2027-03-01T11:59:59.000Z",
+      "validFrom": "2027-01-01T00:00:00.000Z",
+      "validUntil": "2028-01-01T00:00:00.000Z",
+      "revision": 3,
+      "productRef": "example-workspace-pro",
+      "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192a3b",
+      "licenceHolderId": "org_65f1a2b3c4d5e6f708192a3b"
+    }
+  },
+  "cases": [
+    {
+      "name": "compatible defaults",
+      "policy": {},
+      "expected": {
+        "outcome": "allowed"
+      }
+    },
+    {
+      "name": "strict accepts known valid body",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "allowed"
+      }
+    },
+    {
+      "name": "validity absent compatible",
+      "policy": {},
+      "expected": {
+        "outcome": "allowed"
+      },
+      "response": {
+        "bodyPatch": {
+          "validFrom": null,
+          "validUntil": null
+        }
+      }
+    },
+    {
+      "name": "strict requires validity dates",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "denied"
+      },
+      "response": {
+        "bodyPatch": {
+          "validFrom": null
+        }
+      }
+    },
+    {
+      "name": "strict freshness rejects 61-second-old reply",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "unavailable"
+      },
+      "response": {
+        "bodyPatch": {
+          "checkedAt": "2027-03-01T11:58:59.000Z"
+        }
+      }
+    },
+    {
+      "name": "strict skew rejects positive future",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "unavailable"
+      },
+      "response": {
+        "bodyPatch": {
+          "checkedAt": "2027-03-01T12:00:00.001Z"
+        }
+      }
+    },
+    {
+      "name": "strict rejects unknown field",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "unavailable"
+      },
+      "response": {
+        "bodyPatch": {
+          "unknownField": "synthetic"
+        }
+      }
+    },
+    {
+      "name": "strict rejects duplicate field",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "unavailable"
+      },
+      "response": {
+        "raw": "{\"schemaVersion\": \"1.0\", \"licenceKey\": \"11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36\", \"issued\": true, \"valid\": true, \"status\": \"active\", \"reason\": null, \"assetId\": \"example-workspace-pro\", \"transactionId\": \"6afad2b2dea727b4a2002a76\", \"marketplaceId\": \"698ad784db903867111a8a87\", \"checkedAt\": \"2027-03-01T11:59:59.000Z\", \"validFrom\": \"2027-01-01T00:00:00.000Z\", \"validUntil\": \"2028-01-01T00:00:00.000Z\", \"revision\": 3, \"productRef\": \"example-workspace-pro\", \"buyerOrganizationId\": \"org_65f1a2b3c4d5e6f708192a3b\", \"licenceHolderId\": \"org_65f1a2b3c4d5e6f708192a3b\", \"valid\": true}"
+      }
+    },
+    {
+      "name": "strict rejects escaped duplicate field",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "unavailable"
+      },
+      "response": {
+        "raw": "{\"schemaVersion\": \"1.0\", \"licenceKey\": \"11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36\", \"issued\": true, \"valid\": true, \"status\": \"active\", \"reason\": null, \"assetId\": \"example-workspace-pro\", \"transactionId\": \"6afad2b2dea727b4a2002a76\", \"marketplaceId\": \"698ad784db903867111a8a87\", \"checkedAt\": \"2027-03-01T11:59:59.000Z\", \"validFrom\": \"2027-01-01T00:00:00.000Z\", \"validUntil\": \"2028-01-01T00:00:00.000Z\", \"revision\": 3, \"productRef\": \"example-workspace-pro\", \"buyerOrganizationId\": \"org_65f1a2b3c4d5e6f708192a3b\", \"licenceHolderId\": \"org_65f1a2b3c4d5e6f708192a3b\", \"\\u0076alid\": true}"
+      }
+    },
+    {
+      "name": "strict rejects missing mandatory field",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "unavailable"
+      },
+      "response": {
+        "bodyRemove": [
+          "revision"
+        ]
+      }
+    },
+    {
+      "name": "compatible allows unknown forward-compatible field",
+      "policy": {},
+      "expected": {
+        "outcome": "allowed"
+      },
+      "response": {
+        "bodyPatch": {
+          "futureField": true
+        }
+      }
+    },
+    {
+      "name": "strict does not permit wrong marketplace",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "denied"
+      },
+      "response": {
+        "bodyPatch": {
+          "marketplaceId": "foreign-marketplace"
+        }
+      }
+    },
+    {
+      "name": "strict requires matching buyer when supplied",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "denied"
+      },
+      "response": {
+        "bodyPatch": {
+          "buyerOrganizationId": "foreign-org"
+        }
+      },
+      "input": {
+        "expect": {
+          "marketplaceId": "698ad784db903867111a8a87",
+          "productRef": "example-workspace-pro",
+          "assetId": "example-workspace-pro",
+          "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192a3b",
+          "licenceHolderId": "org_65f1a2b3c4d5e6f708192a3b"
+        }
+      }
+    },
+    {
+      "name": "strict allows matching complete seller expectation",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "allowed"
+      },
+      "input": {
+        "expect": {
+          "marketplaceId": "698ad784db903867111a8a87",
+          "productRef": "example-workspace-pro",
+          "assetId": "example-workspace-pro",
+          "buyerOrganizationId": "org_65f1a2b3c4d5e6f708192a3b",
+          "licenceHolderId": "org_65f1a2b3c4d5e6f708192a3b"
+        }
+      }
+    },
+    {
+      "name": "strict cannot authorize revoked licence",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "denied"
+      },
+      "response": {
+        "bodyPatch": {
+          "status": "revoked",
+          "valid": false,
+          "revision": 4
+        }
+      }
+    },
+    {
+      "name": "strict cannot authorize expired validity",
+      "policy": {
+        "maxResponseAgeSeconds": 60,
+        "maxFutureSkewSeconds": 0,
+        "requireValidityDates": true,
+        "strictJson": true
+      },
+      "expected": {
+        "outcome": "denied"
+      },
+      "response": {
+        "bodyPatch": {
+          "validUntil": "2027-03-01T12:00:00.000Z"
+        }
+      }
+    }
+  ],
+  "referenceCases": [
+    {
+      "environment": "sandbox",
+      "tenant": "synthetic-seller-A",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "secretUtf8": "synthetic-example-reference-key-32bytes",
+      "expected": "670466dbbdb4909a5413025290ae9baa5756c5668fe026b02080b85acd0f709e"
+    },
+    {
+      "environment": "sandbox",
+      "tenant": "synthetic-seller-B",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "secretUtf8": "synthetic-example-reference-key-32bytes",
+      "expected": "bbb056c19410abef96d3a977927c814efe12f2832be0b4eb995005a3685b4026"
+    },
+    {
+      "environment": "production",
+      "tenant": "synthetic-seller-A",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "secretUtf8": "synthetic-example-reference-key-32bytes",
+      "expected": "7d4f959a1cf0978f13cd0c4765da44a65ffa03a81f53b4ebf2054303e71baa6e"
+    },
+    {
+      "environment": "sandbox",
+      "tenant": "tenant-é",
+      "licenceKey": "11155111:0x0c4022c08f664516cb7892b097763ddbb92ed1cf:36",
+      "secretUtf8": "synthetic-example-reference-key-32bytes",
+      "expected": "55c87b98a1439b5651738a02df420ae5492b7c1995ddaea704ae51da4f3c7780"
+    }
+  ],
+  "revisionCases": [
+    {
+      "name": "first active",
+      "revision": 10,
+      "withdrawn": false,
+      "minimumRevision": 1,
+      "accepted": true
+    },
+    {
+      "name": "withdrawal recorded",
+      "revision": 11,
+      "withdrawn": true,
+      "minimumRevision": 1,
+      "accepted": false
+    },
+    {
+      "name": "older active denied",
+      "revision": 10,
+      "withdrawn": false,
+      "minimumRevision": 1,
+      "accepted": false
+    },
+    {
+      "name": "same revision remains withdrawn",
+      "revision": 11,
+      "withdrawn": false,
+      "minimumRevision": 1,
+      "accepted": false
+    },
+    {
+      "name": "higher active allowed",
+      "revision": 12,
+      "withdrawn": false,
+      "minimumRevision": 1,
+      "accepted": true
+    },
+    {
+      "name": "old withdrawal cannot poison new active",
+      "revision": 11,
+      "withdrawn": true,
+      "minimumRevision": 1,
+      "accepted": false
+    },
+    {
+      "name": "same new active can be rechecked",
+      "revision": 12,
+      "withdrawn": false,
+      "minimumRevision": 1,
+      "accepted": true
+    }
+  ]
+}
