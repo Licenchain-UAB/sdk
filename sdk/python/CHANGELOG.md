@@ -17,18 +17,16 @@
 
 - Standard-library client configuration and fail-closed transport: HTTPS only, no redirects or proxies, bounded
   responses, one total deadline covering the credential provider, request and body read.
-- Verify with the same semantics and shared contract vectors as `@licenchain/sdk`.
+- Verify with `allowed`, `denied` and `unavailable` outcomes; validate trusted licence expectations, freshness and the validity window. Tested using shared contract vectors.
 - Licensing Request creation: backend-equivalent local validation, required Idempotency-Key
-  (`new_idempotency_key`, `idempotency_key_for_order` — identical derivation to TypeScript), outcomes `created` /
+  (`new_idempotency_key`, `idempotency_key_for_order`), outcomes `created` /
   `replayed` / `invalid` / `rejected` / `conflict` / `unknown`.
 - Request Status: `found` / `not_found` / `unavailable`, correlated to the request and your order; a licence is
   surfaced only for `issued` with a canonical, chain-consistent key.
-- `licence.issued` v1.0 webhook verification (`verify_licence_issued_webhook`) with the same rules and shared vectors as
-  TypeScript: raw-body HMAC-SHA256 with signature and secret rotation, 300 s tolerance, 16 KiB limit, strict evidence,
+- `licence.issued` v1.0 webhook verification (`verify_licence_issued_webhook`) using shared contract vectors: raw-body HMAC-SHA256 with signature and secret rotation, 300 s tolerance, 16 KiB limit, strict evidence,
   environment and marketplace expectations, payload digest for duplicate detection.
 - `verify_webhook_signature`: the same size, freshness and HMAC checks alone, so a receiver can authenticate other
   LicenChain-signed event types on its endpoint without its own HMAC code. Not issuance evidence.
 - Webhook ACK helpers, `classify_delivery` and `LicenceIssuedHandler` (sync `handle` / async `handle_async`): verify,
   wait for your durable `accept` decision, only then acknowledge; framework-neutral `WebhookResponse` for adapters.
-- Opt-in `CachedVerifier(client, environment=..., ...)` with the same semantics and shared scenarios as TypeScript
-  (thread-safe, bounded LRU).
+- Opt-in `CachedVerifier(client, environment=..., ...)` (thread-safe, bounded LRU): cache allowed decisions for at most 60 seconds and never past licence expiry, business denials for at most 10 seconds, and never technical failures.

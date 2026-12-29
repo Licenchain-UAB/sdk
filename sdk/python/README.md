@@ -1,9 +1,12 @@
 # licenchain-sdk (Python)
 
-Standard-library server-side LicenChain client (Python 3.10+, no runtime dependencies) with the same functions,
-outcomes and shared contract vectors as `@licenchain/sdk`. Source version `1.1.0`.
+Integrate LicenChain licensing into Python applications. Create licensing requests, track request status, verify
+licenses and securely process signed license issuance webhooks. Includes configurable verification policies,
+thread-safe tenant-scoped caching, revision protection and outbound Verify request limits.
+Requires Python 3.10+ and has no runtime dependencies.
 
 ```python
+import os
 from licenchain import LicenChainClient, VerifyExpectation
 
 licenchain = LicenChainClient(base_url=os.environ["LICENCHAIN_BASE_URL"], api_key=lambda: secret_store.get("LICENCHAIN_API_KEY"))
@@ -14,9 +17,9 @@ if result.outcome != "allowed":
 
 | Function | Notes |
 | --- | --- |
-| `verify_licence`, `CachedVerifier` | Same semantics and cache limits as TypeScript; thread-safe |
-| `create_licensing_request(data, idempotency_key=...)`, `idempotency_key_for_order` | Outcomes `created` / `replayed` / `invalid` / `rejected` / `conflict` / `unknown` |
-| `get_licensing_request_status(request_id, expected_external_order_id=...)` | `found` / `not_found` / `unavailable` |
+| `verify_licence`, `CachedVerifier` | Returns `allowed`, `denied` or `unavailable`; only `allowed` satisfies licensing, and the seller still checks access. The optional thread-safe cache stores allowed results for at most 60 s (never past freshness or license expiry), business denials for at most 10 s, and never technical failures. |
+| `create_licensing_request(data, idempotency_key=...)`, `idempotency_key_for_order` | `created` or `replayed`: an existing request; `invalid` or `rejected`: fix input or definitive rejection; `conflict`: reconcile existing request; `unknown`: retry only with the same key and identical input. |
+| `get_licensing_request_status(request_id, expected_external_order_id=...)` | `found`: inspect request status; `not_found`: no matching request; `unavailable`: retry later. Use an issued, correlated license only. |
 | `verify_webhook_signature` | Signature, freshness and size only, for other LicenChain-signed event types on the same endpoint; never issuance evidence |
 | `verify_licence_issued_webhook`, `LicenceIssuedHandler` (`handle` / `handle_async`), `classify_delivery` | Framework-neutral `WebhookResponse`; ACK only after your durable `accept` |
 
