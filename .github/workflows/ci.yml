@@ -101,6 +101,8 @@ jobs:
             fi
           done
           echo "python packages tested: $found"
+      - name: Enhanced FastMCP example (synthetic loopback Verify)
+        run: python examples/python/mcp_tools.py
 
   release-check:
     name: release candidate check
